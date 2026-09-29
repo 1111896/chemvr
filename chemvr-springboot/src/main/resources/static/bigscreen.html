@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChemVR 智慧化学实验室 · 数字大屏</title>
+<script src="/vendor/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #04070f;
+    --bg2: #071120;
+    --panel: rgba(13, 27, 48, 0.72);
+    --panel-border: rgba(56, 130, 246, 0.28);
+    --line: rgba(96, 165, 250, 0.16);
+    --cyan: #22d3ee;
+    --blue: #3b82f6;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --violet: #a78bfa;
+    --text: #e2e8f0;
+    --muted: #7d8db0;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); font-family: "Microsoft YaHei", "PingFang SC", "HarmonyOS Sans SC", Arial, sans-serif; color: var(--text); }
+  body { cursor: default; }
+
+  /* 1920x1080 设计稿画布，按视口等比缩放 */
+  #stage {
+    position: fixed; left: 50%; top: 50%;
+    width: 1920px; height: 1080px;
+    transform: translate(-50%, -50%) scale(var(--s, 1));
+    transform-origin: center center;
+    background:
+      radial-gradient(1200px 600px at 50% -10%, rgba(37, 99, 235, 0.16), transparent 60%),
+      radial-gradient(900px 500px at 8% 110%, rgba(34, 211, 238, 0.08), transparent 60%),
+      radial-gradient(900px 500px at 92% 110%, rgba(167, 139, 250, 0.07), transparent 60%),
+      linear-gradient(180deg, #050b18 0%, #04070f 100%);
+  }
+  /* 背景网格 */
+  #stage::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(56,130,246,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56,130,246,0.05) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse at 50% 40%, black 30%, transparent 78%);
+  }
+  /* 顶部光带 */
+  #stage::after {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(34,211,238,0.85), rgba(59,130,246,0.6), rgba(34,211,238,0.85), transparent);
+    filter: drop-shadow(0 0 8px rgba(34,211,238,0.7));
+  }
+
+  .panel {
+    position: relative;
+    background: linear-gradient(160deg, rgba(17,32,58,0.85), rgba(8,17,32,0.82));
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    box-shadow: inset 0 0 24px rgba(37,99,235,0.06), 0 8px 32px rgba(0,0,0,0.35);
+    overflow: hidden;
+  }
+  .panel::before { /* 左上角科技角标 */
+    content: ""; position: absolute; top: 0; left: 0; width: 26px; height: 26px; pointer-events: none;
+    border-top: 2px solid var(--cyan); border-left: 2px solid var(--cyan);
+    border-top-left-radius: 8px; opacity: 0.85;
+  }
+  .panel::after {
+    content: ""; position: absolute; bottom: 0; right: 0; width: 26px; height: 26px; pointer-events: none;
+    border-bottom: 2px solid var(--cyan); border-right: 2px solid var(--cyan);
+    border-bottom-right-radius: 8px; opacity: 0.85;
+  }
+  .panel-title {
+    display: flex; align-items: center; gap: 10px;
+    padding: 14px 20px 10px;
+    font-size: 19px; font-weight: 700; letter-spacing: 2px; color: #dbeafe;
+  }
+  .panel-title .bar { width: 4px; height: 18px; border-radius: 2px; background: linear-gradient(180deg, var(--cyan), var(--blue)); box-shadow: 0 0 8px rgba(34,211,238,0.8); }
+  .panel-title .sub { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+
+  /* 头部 */
+  #header { position: absolute; top: 0; left: 0; right: 0; height: 108px; display: flex; align-items: center; padding: 0 44px; z-index: 5; }
+  #header .logo { display: flex; align-items: center; gap: 18px; }
+  #header .logo .mark {
+    width: 54px; height: 54px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb); box-shadow: 0 0 22px rgba(37,99,235,0.65);
+  }
+  #header h1 { font-size: 34px; font-weight: 800; letter-spacing: 4px; background: linear-gradient(90deg, #e0f2fe, #7dd3fc 45%, #38bdf8); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  #header .tagline { font-size: 14px; color: var(--muted); letter-spacing: 6px; margin-top: 2px; }
+  #header .right { margin-left: auto; display: flex; align-items: center; gap: 22px; }
+  #clock { text-align: right; }
+  #clock .date { font-size: 16px; color: var(--muted); letter-spacing: 2px; }
+  #clock .time { font-size: 30px; font-weight: 700; font-family: "Bahnschrift", "Segoe UI", monospace; color: #bfdbfe; text-shadow: 0 0 14px rgba(59,130,246,0.5); }
+  .status-pill { display: flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--line); background: rgba(13,27,48,0.6); font-size: 14px; color: var(--muted); }
+  .status-pill .dot { width: 9px; height: 9px; border-radius: 50%; background: #64748b; }
+  .status-pill.live .dot { background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 1.6s infinite; }
+  .status-pill.down .dot { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .btn-full {
+    width: 42px; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: rgba(13,27,48,0.6);
+    color: #93c5fd; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .btn-full:hover { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 14px rgba(34,211,238,0.4); }
+
+  /* KPI */
+  #kpis { position: absolute; top: 116px; left: 44px; right: 44px; height: 132px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; z-index: 4; }
+  .kpi { position: relative; padding: 18px 22px 14px; border-radius: 10px; background: linear-gradient(150deg, rgba(17,32,58,0.85), rgba(8,17,32,0.8)); border: 1px solid var(--panel-border); box-shadow: inset 0 0 20px rgba(37,99,235,0.05); overflow: hidden; }
+  .kpi::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--kpi-c, var(--blue)); opacity: 0.65; box-shadow: 0 0 10px var(--kpi-c, var(--blue)); }
+  .kpi .label { font-size: 15px; color: var(--muted); letter-spacing: 2px; }
+  .kpi .value { margin-top: 6px; font-size: 44px; font-weight: 800; font-family: "Bahnschrift", "Segoe UI", monospace; color: var(--kpi-c, #7dd3fc); text-shadow: 0 0 18px var(--kpi-c, rgba(125,211,252,0.35)); line-height: 1; }
+  .kpi .value .unit { font-size: 18px; font-weight: 500; margin-left: 4px; color: var(--muted); text-shadow: none; }
+  .kpi .hint { position: absolute; right: 18px; top: 20px; font-size: 13px; color: var(--muted); }
+  .kpi .delta { margin-top: 6px; font-size: 13px; color: var(--muted); }
+
+  /* 主体三栏 */
+  #main { position: absolute; top: 268px; left: 44px; right: 44px; bottom: 66px; display: grid; grid-template-columns: 400px 1fr 400px; gap: 18px; z-index: 3; }
+  #col-l, #col-r { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+  #col-c { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+
+  /* 进行中的实验 */
+  #active-sessions { padding: 4px 18px 14px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+  .session-card { position: relative; padding: 12px 14px; border-radius: 8px; background: rgba(10,22,42,0.75); border: 1px solid var(--line); }
+  .session-card .row1 { display: flex; justify-content: space-between; align-items: center; }
+  .session-card .stu { font-size: 16px; font-weight: 700; color: #e0f2fe; }
+  .session-card .exp { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .session-card .tag { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid; }
+  .session-card .tag.run { color: var(--green); border-color: rgba(52,211,153,0.5); background: rgba(52,211,153,0.1); }
+  .session-card .tag.done { color: var(--blue); border-color: rgba(59,130,246,0.5); background: rgba(59,130,246,0.1); }
+  .session-card .bar-wrap { margin-top: 10px; height: 8px; border-radius: 4px; background: rgba(30,58,110,0.6); overflow: hidden; }
+  .session-card .bar { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #0ea5e9, #34d399); box-shadow: 0 0 8px rgba(34,211,238,0.6); transition: width 0.8s ease; }
+  .session-card .bar.danger { background: linear-gradient(90deg, #f59e0b, #ef4444); box-shadow: 0 0 8px rgba(239,68,68,0.6); }
+  .session-card .meta { display: flex; justify-content: space-between; margin-top: 7px; font-size: 12px; color: var(--muted); }
+
+  /* 时间线 */
+  #timeline { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #timeline-list { flex: 1; min-height: 0; overflow: hidden; padding: 6px 20px 14px; position: relative; }
+  .tl-item { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px dashed rgba(96,165,250,0.1); animation: fadeSlide 0.4s ease; }
+  .tl-item .node { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; box-shadow: 0 0 8px currentColor; }
+  .tl-item .node.VR { background: var(--cyan); color: var(--cyan); }
+  .tl-item .node.AI { background: var(--red); color: var(--red); }
+  .tl-item .node.WEB { background: var(--amber); color: var(--amber); }
+  .tl-item .node.QA { background: var(--violet); color: var(--violet); }
+  .tl-item .body { flex: 1; min-width: 0; }
+  .tl-item .t { display: flex; justify-content: space-between; gap: 10px; }
+  .tl-item .t .title { font-size: 15px; font-weight: 600; color: #dbeafe; }
+  .tl-item .t .title.danger { color: #fca5a5; text-shadow: 0 0 10px rgba(248,113,113,0.4); }
+  .tl-item .t .time { font-size: 12px; color: var(--muted); font-family: "Bahnschrift", monospace; white-space: nowrap; }
+  .tl-item .detail { font-size: 13px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tl-item .src { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); margin-left: 8px; }
+
+  /* 三层联动 */
+  #integration { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #integration-body { flex: 1; min-height: 0; padding: 6px 20px 14px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; }
+  .vr-card { position: relative; border-radius: 10px; padding: 16px 18px; background: linear-gradient(150deg, rgba(8,30,52,0.9), rgba(6,16,32,0.85)); border: 1px solid rgba(34,211,238,0.3); box-shadow: inset 0 0 30px rgba(34,211,238,0.05); overflow: hidden; display: flex; flex-direction: column; }
+  .vr-card .exp-name { font-size: 22px; font-weight: 800; color: #e0f2fe; letter-spacing: 1px; }
+  .vr-card .exp-id { font-size: 13px; color: var(--muted); margin-top: 3px; font-family: "Bahnschrift", monospace; }
+  .vr-card .student { margin-top: 8px; font-size: 15px; color: #93c5fd; }
+  .vr-card .run { font-size: 12px; color: var(--muted); font-family: "Bahnschrift", monospace; }
+  .vr-card .big-progress { display: flex; align-items: center; gap: 18px; margin-top: 14px; }
+  .vr-card .ring { width: 88px; height: 88px; flex-shrink: 0; }
+  .vr-card .ring svg { transform: rotate(-90deg); }
+  .vr-card .ring .track { stroke: rgba(30,58,110,0.7); }
+  .vr-card .ring .fill { stroke: url(#ringGrad); stroke-linecap: round; transition: stroke-dashoffset 0.8s ease; filter: drop-shadow(0 0 6px rgba(34,211,238,0.6)); }
+  .vr-card .ring .val { fill: #e0f2fe; font-size: 24px; font-weight: 800; font-family: "Bahnschrift", monospace; text-anchor: middle; }
+  .vr-card .ring .cap { fill: var(--muted); font-size: 12px; text-anchor: middle; }
+  .vr-card .step-info { font-size: 16px; color: #bae6fd; }
+  .vr-card .step-info b { font-size: 22px; color: #7dd3fc; }
+  .vr-card .reaction { margin-top: auto; padding-top: 12px; font-size: 14px; color: #99f6e4; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .vr-card .reaction .var { color: var(--muted); }
+  .vr-card .waiting { display: flex; align-items: center; justify-content: center; flex: 1; color: var(--muted); font-size: 18px; letter-spacing: 3px; }
+  .vr-card .waiting .pulse-ring { width: 14px; height: 14px; border-radius: 50%; margin-right: 12px; border: 2px solid var(--cyan); animation: pulse 1.4s infinite; }
+
+  .ai-card { display: flex; flex-direction: column; border-radius: 10px; padding: 16px 18px; background: linear-gradient(150deg, rgba(40,15,30,0.55), rgba(8,16,32,0.85)); border: 1px solid rgba(251,113,133,0.28); }
+  .ai-card .ai-title { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .ai-card .ai-state { margin-top: 10px; font-size: 14px; color: var(--muted); line-height: 1.7; }
+  .ai-card .ai-state b { color: #fda4af; font-size: 16px; }
+  .ai-card .decision-row { margin-top: auto; display: flex; align-items: center; gap: 10px; padding-top: 12px; font-size: 14px; color: #c4b5fd; }
+  .ai-card .safety-ok { color: var(--green); font-size: 15px; font-weight: 700; }
+  .ai-card.danger { border-color: rgba(248,113,113,0.6); box-shadow: 0 0 28px rgba(239,68,68,0.18), inset 0 0 30px rgba(239,68,68,0.08); animation: dangerPulse 1.6s infinite; }
+  .ai-metric { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .ai-metric .m { background: rgba(10,22,42,0.6); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .ai-metric .m .k { font-size: 12px; color: var(--muted); }
+  .ai-metric .m .v { font-size: 17px; font-weight: 700; color: #e0f2fe; font-family: "Bahnschrift", monospace; }
+
+  /* 风险等级 */
+  #danger-dist { padding: 4px 20px 14px; }
+  .dist-row { margin-bottom: 12px; }
+  .dist-row .head { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; }
+  .dist-row .head .count { font-weight: 700; font-family: "Bahnschrift", monospace; }
+  .dist-row .track { height: 12px; border-radius: 6px; background: rgba(30,58,110,0.55); overflow: hidden; }
+  .dist-row .fill { height: 100%; border-radius: 6px; transition: width 0.8s ease; }
+  .dist-row.lv3 .fill { background: linear-gradient(90deg, #ef4444, #f87171); box-shadow: 0 0 10px rgba(239,68,68,0.6); }
+  .dist-row.lv3 .head .count { color: var(--red); }
+  .dist-row.lv2 .fill { background: linear-gradient(90deg, #f59e0b, #fbbf24); box-shadow: 0 0 10px rgba(245,158,11,0.5); }
+  .dist-row.lv2 .head .count { color: var(--amber); }
+  .dist-row.lv1 .fill { background: linear-gradient(90deg, #3b82f6, #60a5fa); box-shadow: 0 0 10px rgba(59,130,246,0.5); }
+  .dist-row.lv1 .head .count { color: #93c5fd; }
+
+  /* 排行 */
+  #danger-rank { padding: 4px 20px 14px; }
+  .rank-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px dashed rgba(96,165,250,0.1); }
+  .rank-row .idx { width: 26px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; font-family: "Bahnschrift", monospace; background: rgba(30,58,110,0.6); color: #93c5fd; flex-shrink: 0; }
+  .rank-row .idx.top { background: linear-gradient(135deg, rgba(239,68,68,0.8), rgba(190,18,60,0.8)); color: #fff; box-shadow: 0 0 10px rgba(239,68,68,0.5); }
+  .rank-row .who { flex: 1; font-size: 15px; color: #dbeafe; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rank-row .cnt { font-size: 14px; font-weight: 700; color: #fca5a5; font-family: "Bahnschrift", monospace; }
+
+  /* 图表容器 */
+  .chart-wrap { padding: 4px 16px 12px; }
+  .chart-box { position: relative; height: 215px; }
+  .chart-box.small { height: 178px; }
+
+  /* 底部 */
+  #footer { position: absolute; left: 44px; right: 44px; bottom: 14px; height: 36px; display: flex; align-items: center; gap: 24px; font-size: 13px; color: var(--muted); z-index: 5; }
+  #footer .sep { width: 1px; height: 14px; background: var(--line); }
+  #footer .live-tag { color: var(--green); }
+  #footer .live-tag.off { color: var(--amber); }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  @keyframes dangerPulse { 0%,100% { box-shadow: 0 0 28px rgba(239,68,68,0.18), inset 0 0 30px rgba(239,68,68,0.08); } 50% { box-shadow: 0 0 44px rgba(239,68,68,0.4), inset 0 0 40px rgba(239,68,68,0.16); } }
+  @keyframes fadeSlide { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+  .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 22px 0; letter-spacing: 2px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- 头部 -->
+  <div id="header">
+    <div class="logo">
+      <div class="mark">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 3h6M10 3v6.5L4.5 19a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L14 9.5V3"/><path d="M7.5 15h9"/>
+        </svg>
+      </div>
+      <div>
+        <h1>ChemVR 智慧化学实验室</h1>
+        <div class="tagline">数 字 驾 驶 舱 · REAL-TIME MONITORING</div>
+      </div>
+    </div>
+    <div class="right">
+      <div class="status-pill" id="conn-pill"><span class="dot"></span><span id="conn-text">连接中…</span></div>
+      <div id="clock"><div class="date" id="clock-date">----</div><div class="time" id="clock-time">--:--:--</div></div>
+      <button class="btn-full" id="btn-full" title="全屏">⛶</button>
+    </div>
+  </div>
+
+  <!-- KPI 区 -->
+  <div id="kpis">
+    <div class="kpi" style="--kpi-c:#38bdf8;"><div class="label">已上线实验</div><div class="value" id="kpi-experiments">0</div><div class="delta">8 个经典 VR 实验课程</div></div>
+    <div class="kpi" style="--kpi-c:#34d399;"><div class="label">注册学生</div><div class="value" id="kpi-students">0</div><div class="delta">实时档案 · 学情追踪</div></div>
+    <div class="kpi" style="--kpi-c:#fbbf24;"><div class="label">操作记录</div><div class="value" id="kpi-logs">0</div><div class="delta">VR 操作全量留痕</div></div>
+    <div class="kpi" style="--kpi-c:#f87171;"><div class="label">AI 风险拦截</div><div class="value" id="kpi-danger">0</div><div class="delta">危险操作实时预警</div></div>
+    <div class="kpi" style="--kpi-c:#a78bfa;"><div class="label">进行中实验</div><div class="value" id="kpi-active">0</div><div class="delta">学生当前在线会话</div></div>
+    <div class="kpi" style="--kpi-c:#22d3ee;"><div class="label">危险率</div><div class="value" id="kpi-danger-rate">0<span class="unit">%</span></div><div class="delta">AI 判定占比</div></div>
+  </div>
+
+  <!-- 主体 -->
+  <div id="main">
+    <div id="col-l">
+      <div class="panel" style="flex:1.05; min-height:0; display:flex; flex-direction:column;">
+        <div class="panel-title"><span class="bar"></span>进行中的实验 <span class="sub" id="active-count">0 个</span></div>
+        <div id="active-sessions"><div class="empty">暂无进行中的实验</div></div>
+      </div>
+      <div class="panel" style="flex:1; min-height:0; display:flex; flex-direction:column;">
+        <div class="panel-title"><span class="bar"></span>近 7 日实验趋势 <span class="sub">操作 / 风险 / 成绩</span></div>
+        <div class="chart-wrap"><div class="chart-box"><canvas id="trend-chart"></canvas></div></div>
+      </div>
+    </div>
+
+    <div id="col-c">
+      <div class="panel" id="integration" style="flex:1.35; min-height:0;">
+        <div class="panel-title"><span class="bar"></span>VR · AI · Web 三层联动证据链 <span class="sub" id="integration-session">等待 VR 客户端</span></div>
+        <div id="integration-body"></div>
+      </div>
+      <div class="panel" id="timeline" style="flex:1; min-height:0;">
+        <div class="panel-title"><span class="bar"></span>统一实时事件时间线 <span class="sub">SSE 秒级推送</span></div>
+        <div id="timeline-list"><div class="empty">等待事件上报…</div></div>
+      </div>
+    </div>
+
+    <div id="col-r">
+      <div class="panel" style="flex:1; min-height:0; display:flex; flex-direction:column;">
+        <div class="panel-title"><span class="bar"></span>AI 拦截风险等级 <span class="sub">3 级最高危</span></div>
+        <div id="danger-dist"></div>
+      </div>
+      <div class="panel" style="flex:1; min-height:0; display:flex; flex-direction:column;">
+        <div class="panel-title"><span class="bar"></span>操作类型分布</div>
+        <div class="chart-wrap"><div class="chart-box small"><canvas id="operation-chart"></canvas></div></div>
+      </div>
+      <div class="panel" style="flex:1; min-height:0; display:flex; flex-direction:column;">
+        <div class="panel-title"><span class="bar"></span>学生危险操作排行 <span class="sub">TOP 5</span></div>
+        <div id="danger-rank"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部 -->
+  <div id="footer">
+    <span id="footer-status" class="live-tag">● 实时链路正常</span>
+    <span class="sep"></span><span>语音引擎：Vosk 流式识别 · AI 答疑 · 危险拦截</span>
+    <span class="sep"></span><span id="footer-time">最后更新：--</span>
+    <span style="margin-left:auto;">ChemVR Digital Cockpit · 1920×1080</span>
+  </div>
+
+  <svg width="0" height="0" style="position:absolute"><defs>
+    <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs></svg>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- 画布缩放 ---------- */
+  function fit() {
+    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    document.getElementById('stage').style.setProperty('--s', s);
+  }
+  addEventListener('resize', fit); fit();
+
+  /* ---------- 时钟 ---------- */
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function tickClock() {
+    const d = new Date();
+    const week = ['日','一','二','三','四','五','六'][d.getDay()];
+    document.getElementById('clock-date').textContent =
+      d.getFullYear() + '年' + pad(d.getMonth() + 1) + '月' + pad(d.getDate()) + '日 星期' + week;
+    document.getElementById('clock-time').textContent =
+      pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  setInterval(tickClock, 1000); tickClock();
+
+  /* ---------- 工具 ---------- */
+  function esc(v) {
+    if (v === null || v === undefined) return '';
+    return String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;');
+  }
+  function fmtTime(v) {
+    if (!v) return '--';
+    const d = new Date(v);
+    return isNaN(d.getTime()) ? esc(v) : d.toLocaleString('zh-CN', { hour12: false });
+  }
+  function fmtShortTime(v) {
+    if (!v) return '--';
+    const d = new Date(v);
+    return isNaN(d.getTime()) ? esc(v) : pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+
+  /* ---------- 状态 ---------- */
+  const state = { data: null, pollInFlight: false, source: null, lastCounts: {}, lastTimelineKey: '' };
+  let trendChart = null, operationChart = null;
+  let prevDangerLevel = 0;
+
+  function setConn(ok, text) {
+    const pill = document.getElementById('conn-pill');
+    const label = document.getElementById('conn-text');
+    pill.className = 'status-pill ' + (ok ? 'live' : 'down');
+    label.textContent = text || (ok ? '后台实时连接' : '后台连接断开');
+    const fs = document.getElementById('footer-status');
+    fs.textContent = ok ? '● 实时链路正常' : '○ 离线演示快照 · 等待后端恢复';
+    fs.className = ok ? 'live-tag' : 'live-tag off';
+  }
+
+  /* ---------- 离线快照（演示兜底） ---------- */
+  function offlineSnapshot() {
+    const now = new Date().toISOString();
+    const trend = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 86400000);
+      trend.push({ date: d.toISOString().slice(0, 10), operations: 24 - i * 3, dangers: i === 3 ? 3 : (i === 1 ? 2 : 0), scores: 10 - i });
+    }
+    return {
+      serverTime: now, demo: true,
+      dashboard: { totalLogs: 96, dangerLogs: 7, dangerRate: '7.3%', totalScores: 34 },
+      experiments: Array.from({ length: 8 }, (_, i) => ({ id: 'exp_' + i })),
+      students: Array.from({ length: 12 }, (_, i) => ({ id: 's' + i })),
+      trends: trend,
+      operationTypeDistribution: { 取液: 41, 倾倒: 28, 加热: 12, 搅拌: 15, 检验: 14, 清洗: 8 },
+      dangerLevelDistribution: { '危险(3级)': 3, '警告(2级)': 2, '提示(1级)': 2 },
+      dangerLogs: [
+        { timestamp: now, studentId: 'demo-2024001', dangerType: '水倒入浓硫酸', dangerLevel: 3, operation: '将水倒入浓硫酸', studentProceeded: false },
+        { timestamp: now, studentId: 'demo-2024002', dangerType: '试管口对人', dangerLevel: 2, operation: '加热试管口朝向同学', studentProceeded: false }
+      ],
+      recentScores: [
+        { studentId: 'demo-2024001', experimentId: 'exp_precipitation', score: 92, maxScore: 100, completedSteps: 5, totalSteps: 5, durationSeconds: 620, submittedAt: now }
+      ],
+      activeSessions: [
+        { studentId: 'demo-2024003', experimentId: 'exp_acid_dilution', experimentName: '酸稀释与中和反应', currentStep: 3, totalSteps: 6, progress: 50, status: 'IN_PROGRESS' },
+        { studentId: 'demo-2024001', experimentId: 'exp_precipitation', experimentName: '沉淀反应实验', currentStep: 2, totalSteps: 3, progress: 66, status: 'IN_PROGRESS' }
+      ],
+      integration: {
+        status: 'LIVE', studentId: 'demo-2024001', experimentId: 'exp_precipitation', runId: 'offline-demo',
+        experimentName: '沉淀反应实验（离线演示）',
+        vr: { currentStep: 2, totalSteps: 3, progress: 66, score: 78, status: 'IN_PROGRESS', focusedObject: 'CopperSulfateBeaker', operation: 'pour', reaction: '沉淀反应', equation: 'CuSO4+2NaOH→Cu(OH)2↓+Na2SO4', chartProfile: 'precipitate', temperature: 25.8, ph: 8.6, gasFlow: 0, precipitateAmount: 0.62, reactionProgress: 0.64 },
+        ai: { eventType: 'SAFE_MONITORING', dangerLevel: 0, dangerType: '', decision: 'NONE', message: '本地演示快照' },
+        web: { lastRefresh: now, offline: true },
+        timeline: [
+          { source: 'VR', eventType: 'VR_PROGRESS', title: '步骤 2 · 滴加氢氧化钠', detail: '单步骤聚焦 CopperSulfateBeaker', timestamp: now },
+          { source: 'AI', eventType: 'AI_QA', title: 'AI 答疑', detail: '回答：沉淀反应生成蓝色絮状沉淀', timestamp: now }
+        ]
+      },
+      dangerAnalysis: { dangerByStudent: { 'demo-2024001': 3, 'demo-2024002': 2, 'demo-2024003': 1 } }
+    };
+  }
+
+  /* ---------- 数据获取 ---------- */
+  async function fetchRealtime() {
+    try {
+      const r = await fetch('/api/teacher/realtime');
+      if (!r.ok) { setConn(false, '后台未响应 (' + r.status + ')'); return offlineSnapshot(); }
+      const data = await r.json();
+      setConn(true);
+      return data;
+    } catch (e) {
+      setConn(false);
+      return offlineSnapshot();
+    }
+  }
+
+  function connectStream() {
+    if (!window.EventSource) return;
+    if (state.source) state.source.close();
+    const s = new EventSource('/api/teacher/realtime/stream');
+    state.source = s;
+    s.onopen = () => setConn(true);
+    s.onmessage = () => poll();
+    ['VR_PROGRESS','VR_OPERATION','AI_DANGER_DETECTED','AI_DANGER_INTERCEPT','AI_DANGER_DECISION','AI_QA']
+      .forEach(t => s.addEventListener(t, () => poll()));
+    s.onerror = () => {
+      setConn(false, '实时流断开 · 轮询兜底');
+      s.close(); state.source = null;
+      setTimeout(connectStream, 5000);
+    };
+  }
+
+  let polling = false;
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    try {
+      const data = await fetchRealtime();
+      if (data) { state.data = data; render(); }
+    } finally { polling = false; }
+  }
+
+  /* ---------- KPI 数字滚动 ---------- */
+  function setKpi(id, value) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const target = Number(value) || 0;
+    const prev = state.lastCounts[id];
+    if (prev === undefined) { el.textContent = target; state.lastCounts[id] = target; return; }
+    if (prev === target) return;
+    const start = prev, end = target, t0 = performance.now(), dur = 500;
+    function step(t) {
+      const p = Math.min(1, (t - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = Math.round(start + (end - start) * eased);
+      if (p < 1) requestAnimationFrame(step); else { el.textContent = end; state.lastCounts[id] = end; }
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* ---------- 渲染 ---------- */
+  function render() {
+    const data = state.data;
+    if (!data) return;
+    const dash = data.dashboard || {};
+    const exps = Array.isArray(data.experiments) ? data.experiments : [];
+    const students = Array.isArray(data.students) ? data.students : [];
+    const dangerLogs = Array.isArray(data.dangerLogs) ? data.dangerLogs : [];
+
+    setKpi('kpi-experiments', exps.length);
+    setKpi('kpi-students', students.length);
+    setKpi('kpi-logs', dash.totalLogs || 0);
+    setKpi('kpi-danger', dangerLogs.length);
+    setKpi('kpi-active', Array.isArray(data.activeSessions) ? data.activeSessions.length : 0);
+    const rate = dash.dangerRate ? String(dash.dangerRate).replace('%', '') : '0';
+    setKpi('kpi-danger-rate', parseFloat(rate) || 0);
+
+    renderActiveSessions(data);
+    renderIntegration(data);
+    renderTimeline(data);
+    renderDangerDist(data);
+    renderRank(data);
+    renderCharts(data);
+    document.getElementById('footer-time').textContent = '最后更新：' + fmtTime(data.serverTime);
+  }
+
+  function renderActiveSessions(data) {
+    const sessions = Array.isArray(data.activeSessions) ? data.activeSessions : [];
+    const box = document.getElementById('active-sessions');
+    document.getElementById('active-count').textContent = sessions.length + ' 个';
+    if (!sessions.length) { box.innerHTML = '<div class="empty">暂无进行中的实验</div>'; return; }
+    box.innerHTML = sessions.slice(0, 5).map(s => {
+      const pct = Math.max(0, Math.min(100, Math.round(Number(s.progress) || 0)));
+      const active = (s.status || '').toUpperCase() !== 'COMPLETED';
+      const danger = Number(s.dangerLevel || 0) >= 2;
+      return '<div class="session-card">' +
+        '<div class="row1"><span class="stu">' + esc(s.studentId || '--') + '</span>' +
+        '<span class="tag ' + (active ? 'run' : 'done') + '">' + esc(active ? '进行中' : '已完成') + '</span></div>' +
+        '<div class="exp">' + esc(s.experimentName || s.experimentId || '--') + '</div>' +
+        '<div class="bar-wrap"><div class="bar ' + (danger ? 'danger' : '') + '" style="width:' + pct + '%"></div></div>' +
+        '<div class="meta"><span>步骤 ' + esc(s.currentStep ?? '--') + ' / ' + esc(s.totalSteps ?? '--') + '</span><span>' + pct + '%</span></div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderIntegration(data) {
+    const box = document.getElementById('integration-body');
+    const sessionEl = document.getElementById('integration-session');
+    const int = data.integration || {};
+    const vr = int.vr || {};
+    const ai = int.ai || {};
+    const live = int.status === 'LIVE';
+    const completed = int.status === 'COMPLETED';
+    const dangerLevel = Number(ai.dangerLevel || 0);
+    const danger = dangerLevel >= 2 || (ai.eventType || '').includes('DANGER');
+
+    if (danger && dangerLevel !== prevDangerLevel) {
+      prevDangerLevel = dangerLevel;
+    }
+    if (!danger) prevDangerLevel = 0;
+
+    sessionEl.textContent = live || completed
+      ? (int.runId ? '批次 ' + String(int.runId).substring(0, 18) : (int.studentId || '--') + ' / ' + (int.experimentId || '--'))
+      : '等待 VR 客户端';
+
+    const active = live || completed;
+    const pct = Math.max(0, Math.min(100, Number(vr.progress) || 0));
+    const R = 40, C = 2 * Math.PI * R;
+    const ringSvg = '<svg class="ring" width="88" height="88" viewBox="0 0 100 100">' +
+      '<circle class="track" cx="50" cy="50" r="' + R + '" fill="none" stroke-width="9"/>' +
+      '<circle class="fill" cx="50" cy="50" r="' + R + '" fill="none" stroke-width="9" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - pct / 100)).toFixed(1) + '"/>' +
+      '<text class="val" x="50" y="52">' + Math.round(pct) + '</text>' +
+      '<text class="cap" x="50" y="68">%</text></svg>';
+
+    let vrHtml;
+    if (!active) {
+      vrHtml = '<div class="waiting"><span class="pulse-ring"></span>等待学生进入实验</div>';
+    } else {
+      const reaction = vr.reaction || '—';
+      const vars = [
+        ['温度', Number(vr.temperature || 0).toFixed(1) + '℃'],
+        ['pH', Number(vr.ph || 0).toFixed(1)],
+        ['气流', Number(vr.gasFlow || 0).toFixed(2)],
+        ['沉淀', Math.round(Number(vr.precipitateAmount || 0) * 100) + '%']
+      ].filter(([, v]) => v && v !== '0.0℃' && v !== '0.00');
+      vrHtml = '<div class="exp-name">' + esc(int.experimentName || int.experimentId || '实验') + '</div>' +
+        '<div class="exp-id">' + esc(int.experimentId || '') + '</div>' +
+        '<div class="student">学生 ' + esc(int.studentId || '--') + (int.runId ? ' · ' + esc(String(int.runId).substring(0, 10)) : '') + '</div>' +
+        '<div class="big-progress">' + ringSvg +
+          '<div><div class="step-info">步骤 <b>' + esc(vr.currentStep ?? '--') + '</b> / ' + esc(vr.totalSteps ?? '--') + '</div>' +
+          '<div class="step-info" style="font-size:14px;color:#93c5fd;margin-top:6px;">' + esc(vr.operation || '') + (vr.focusedObject ? ' · ' + esc(vr.focusedObject) : '') + '</div>' +
+          '<div class="step-info" style="font-size:14px;color:#67e8f9;margin-top:4px;">反应：' + esc(reaction) + '</div>' +
+          '<div class="step-info" style="font-size:13px;color:#7d8db0;margin-top:4px;font-family:Bahnschrift,monospace;">' + esc(vr.equation || '') + '</div>' +
+        '</div></div>' +
+        '<div class="reaction">' + vars.map(([k, v]) => '<span>' + k + ' <span class="var">' + v + '</span></span>').join('') +
+          '<span>分数 <span class="var">' + esc(vr.score ?? '--') + '</span></span></div>';
+    }
+
+    const decisionMap = { CONTINUE: '已确认继续体验', CANCEL: '已取消危险操作', EXECUTED: '危险后果已模拟', PENDING: '等待学生决策', NONE: '无决策' };
+    const eventMap = {
+      DANGER_INTERCEPTED: '⚠ 检测到高风险操作', DANGER_EXECUTED: '⚠ 危险后果已模拟',
+      SAFE_OPERATION: '✓ 操作安全', SAFE_MONITORING: '✓ AI 持续监测',
+      WAITING_FOR_VR: '等待 VR 数据', DANGER_DETECTED: '⚠ 危险操作'
+    };
+    const aiTitle = eventMap[ai.eventType] || esc(ai.eventType || 'AI 事件');
+    const aiDetail = ai.dangerType
+      ? esc(ai.dangerType) + ' · ' + (ai.dangerLevel || 0) + ' 级'
+      : (ai.message ? esc(ai.message) : '暂无风险事件');
+    const decision = decisionMap[ai.decision] || ai.decision || '--';
+
+    box.innerHTML =
+      '<div class="vr-card">' + vrHtml + '</div>' +
+      '<div class="ai-card' + (danger ? ' danger' : '') + '">' +
+        '<div class="ai-title">' + (danger ? '⚠ ' : '🛡 ') + aiTitle + '</div>' +
+        '<div class="ai-state">' + aiDetail + '</div>' +
+        '<div class="ai-metric">' +
+          '<div class="m"><div class="k">危险等级</div><div class="v" style="color:' + (dangerLevel >= 3 ? '#f87171' : dangerLevel === 2 ? '#fbbf24' : '#34d399') + '">' + (dangerLevel || 0) + ' 级</div></div>' +
+          '<div class="m"><div class="k">VR 状态</div><div class="v">' + esc(vr.status || (active ? 'IN_PROGRESS' : 'WAITING')) + '</div></div>' +
+          '<div class="m"><div class="k">成绩上报</div><div class="v">' + (vr.scoreSubmitted ? '已提交' : '未提交') + '</div></div>' +
+          '<div class="m"><div class="k">最后同步</div><div class="v" style="font-size:14px;">' + fmtShortTime(vr.updatedAt || data.serverTime) + '</div></div>' +
+        '</div>' +
+        '<div class="decision-row"><span>学生决策</span><b>' + esc(decision) + '</b></div>' +
+      '</div>';
+  }
+
+  function renderTimeline(data) {
+    const list = document.getElementById('timeline-list');
+    const int = data.integration || {};
+    const timeline = Array.isArray(int.timeline) ? int.timeline : [];
+    if (!timeline.length) { list.innerHTML = '<div class="empty">等待事件上报…</div>'; return; }
+    const key = timeline.slice(0, 6).map(e => (e.timestamp || '') + (e.title || '')).join('|');
+    if (key === state.lastTimelineKey) return;
+    state.lastTimelineKey = key;
+    const srcColor = { VR: 'VR', AI: 'AI', WEB: 'WEB', QA: 'QA' };
+    list.innerHTML = timeline.slice(0, 8).map(e => {
+      const src = srcColor[e.source] || 'WEB';
+      const danger = (e.eventType || '').startsWith('DANGER') || Number(e.dangerLevel || 0) >= 2;
+      const isQA = (e.eventType || '').includes('QA');
+      const nodeClass = isQA ? 'QA' : src;
+      return '<div class="tl-item"><span class="node ' + nodeClass + '"></span>' +
+        '<div class="body"><div class="t"><span class="title ' + (danger ? 'danger' : '') + '">' + esc(e.title || e.eventType || '事件') +
+          '<span class="src">' + esc(e.source || 'WEB') + '</span></span>' +
+          '<span class="time">' + fmtShortTime(e.timestamp) + '</span></div>' +
+          '<div class="detail">' + esc(e.detail || '') + '</div></div></div>';
+    }).join('');
+  }
+
+  function renderDangerDist(data) {
+    const dist = data.dangerLevelDistribution || { '提示(1级)': 0, '警告(2级)': 0, '危险(3级)': 0 };
+    const rows = [
+      { key: '危险(3级)', cls: 'lv3' }, { key: '警告(2级)', cls: 'lv2' }, { key: '提示(1级)', cls: 'lv1' }
+    ];
+    const total = rows.reduce((a, r) => a + (Number(dist[r.key]) || 0), 0) || 1;
+    document.getElementById('danger-dist').innerHTML = rows.map(r => {
+      const n = Number(dist[r.key]) || 0;
+      const pct = (n / total * 100).toFixed(1);
+      return '<div class="dist-row ' + r.cls + '"><div class="head"><span>' + esc(r.key) + '</span><span class="count">' + n + ' 次 · ' + pct + '%</span></div>' +
+        '<div class="track"><div class="fill" style="width:' + pct + '%"></div></div></div>';
+    }).join('');
+  }
+
+  function renderRank(data) {
+    const rank = (data.dangerAnalysis && data.dangerAnalysis.dangerByStudent) || {};
+    const entries = Object.entries(rank).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const box = document.getElementById('danger-rank');
+    if (!entries.length) { box.innerHTML = '<div class="empty">暂无危险操作数据</div>'; return; }
+    box.innerHTML = entries.map(([sid, cnt], i) =>
+      '<div class="rank-row"><span class="idx ' + (i < 3 ? 'top' : '') + '">' + (i + 1) + '</span>' +
+      '<span class="who">' + esc(sid) + '</span><span class="cnt">' + cnt + ' 次</span></div>'
+    ).join('');
+  }
+
+  function renderCharts(data) {
+    if (typeof Chart === 'undefined') return;
+    /* 趋势折线 */
+    const tc = document.getElementById('trend-chart');
+    if (tc && data.trends && data.trends.length) {
+      const trends = data.trends;
+      const labels = trends.map(t => String(t.date || '').slice(5));
+      if (trendChart) { trendChart.data.labels = labels; trendChart.data.datasets[0].data = trends.map(t => t.operations || 0); trendChart.data.datasets[1].data = trends.map(t => t.dangers || 0); trendChart.data.datasets[2].data = trends.map(t => t.scores || 0); trendChart.update(); }
+      else {
+        trendChart = new Chart(tc, {
+          type: 'line',
+          data: { labels,
+            datasets: [
+              { label: '操作记录', data: trends.map(t => t.operations || 0), borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.10)', tension: 0.4, fill: true, pointRadius: 3, pointBackgroundColor: '#38bdf8' },
+              { label: '危险记录', data: trends.map(t => t.dangers || 0), borderColor: '#f87171', backgroundColor: 'rgba(248,113,113,0.08)', tension: 0.4, fill: true, pointRadius: 3, pointBackgroundColor: '#f87171' },
+              { label: '成绩提交', data: trends.map(t => t.scores || 0), borderColor: '#34d399', backgroundColor: 'transparent', tension: 0.4, pointRadius: 2, pointBackgroundColor: '#34d399' }
+            ] },
+          options: {
+            responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { labels: { color: '#7d8db0', usePointStyle: true, boxWidth: 8, font: { size: 12 } } } },
+            scales: {
+              x: { ticks: { color: '#7d8db0', font: { size: 11 } }, grid: { color: 'rgba(96,165,250,0.08)' } },
+              y: { beginAtZero: true, ticks: { color: '#7d8db0', precision: 0, font: { size: 11 } }, grid: { color: 'rgba(96,165,250,0.08)' } }
+            }
+          }
+        });
+      }
+    }
+    /* 操作类型环形图 */
+    const oc = document.getElementById('operation-chart');
+    const opDist = data.operationTypeDistribution || {};
+    const labels = Object.keys(opDist);
+    if (oc && labels.length) {
+      const palette = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f87171', '#22d3ee', '#fb923c', '#64748b'];
+      if (operationChart) { operationChart.data.labels = labels; operationChart.data.datasets[0].data = Object.values(opDist); operationChart.update(); }
+      else {
+        operationChart = new Chart(oc, {
+          type: 'doughnut',
+          data: { labels, datasets: [{ data: Object.values(opDist), backgroundColor: palette.slice(0, labels.length), borderColor: '#071120', borderWidth: 2 }] },
+          options: {
+            responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
+            cutout: '62%',
+            plugins: { legend: { position: 'right', labels: { color: '#7d8db0', usePointStyle: true, boxWidth: 8, font: { size: 12 } } } }
+          }
+        });
+      }
+    }
+  }
+
+  /* ---------- 全屏 ---------- */
+  document.getElementById('btn-full').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  });
+
+  /* ---------- 启动 ---------- */
+  connectStream();
+  poll();
+  setInterval(poll, 3000);
+})();
+</script>
+</body>
+</html>

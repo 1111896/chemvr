@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!78 &1
+TagManager:
+  serializedVersion: 2
+  tags:
+  - Interactable
+  - Equipment
+  - Reagent
+  - Container
+  - PourPoint
+  - DangerZone
+  - VRHand
+  - XRController
+  - LabManager
+  - StirRod
+  - ReactionZone
+  - Liquid
+  - Tweezer
+  - SodiumBlock
+  layers:
+  - Default
+  - TransparentFX
+  - Ignore Raycast
+  - 
+  - Water
+  - UI
+  - Interactable
+  - Hand
+  - Equipment
+  - Reagent
+  - DangerZone
+  - VRUI
+  - PourStream
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  m_SortingLayers:
+  - name: Default
+    uniqueID: 0
+    locked: 0

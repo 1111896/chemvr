@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChemVR 智慧化学实验管理后台</title>
+    <script src="/vendor/tailwindcss.js"></script>
+    <script src="/vendor/lucide.min.js"></script>
+    <script src="/vendor/chart.umd.min.js"></script>
+    <style>
+        body { font-family: Inter, "Microsoft YaHei", "PingFang SC", Arial, sans-serif; }
+        .glass { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        .tab-active { border-bottom: 2px solid #3b82f6; color: #3b82f6; }
+        .card-hover:hover { transform: translateY(-2px); transition: all 0.3s; }
+        .danger-pulse { animation: dangerPulse 2s infinite; }
+        @keyframes dangerPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .stat-card { transition: all 0.3s ease; }
+        .stat-card:hover { transform: translateY(-4px); box-shadow: 0 12px 24px rgba(0,0,0,0.1); }
+        .progress-bar { transition: width 1s ease-in-out; }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .sidebar-link { transition: all 0.2s; }
+        .sidebar-link:hover { padding-left: 1.75rem; }
+        .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+        .badge-danger { background: #fef2f2; color: #dc2626; }
+        .badge-warning { background: #fffbeb; color: #d97706; }
+        .badge-info { background: #eff6ff; color: #2563eb; }
+        .badge-success { background: #f0fdf4; color: #16a34a; }
+        .sidebar-gradient { background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%); }
+        .chart-box { position: relative; height: 260px; }
+        .soft-ring { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06); }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+    <div class="flex h-screen overflow-hidden">
+        <aside class="w-64 bg-slate-900 text-white flex-shrink-0 flex flex-col hidden md:flex">
+            <div class="p-6">
+                <div class="flex items-center gap-3">
+                    <div class="bg-blue-600 p-2 rounded-lg">
+                        <i data-lucide="flask-conical" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold tracking-tight">ChemVR</h1>
+                        <p class="text-xs text-slate-400">智慧化学实验平台</p>
+                    </div>
+                </div>
+            </div>
+            <nav class="flex-1 px-4 py-4 space-y-1">
+                <a href="#" onclick="showTab('dashboard')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors bg-slate-800" id="nav-dashboard">
+                    <i data-lucide="layout-dashboard" class="w-5 h-5 text-blue-400"></i> 数据总览
+                </a>
+                <a href="#" onclick="showTab('experiments')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors" id="nav-experiments">
+                    <i data-lucide="beaker" class="w-5 h-5 text-emerald-400"></i> 实验管理
+                </a>
+                <a href="#" onclick="showTab('students')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors" id="nav-students">
+                    <i data-lucide="users" class="w-5 h-5 text-amber-400"></i> 学生管理
+                </a>
+                <a href="#" onclick="showTab('danger')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors" id="nav-danger">
+                    <i data-lucide="shield-alert" class="w-5 h-5 text-red-400"></i> 危险监控
+                </a>
+                <a href="#" onclick="showTab('scores')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors" id="nav-scores">
+                    <i data-lucide="trophy" class="w-5 h-5 text-yellow-400"></i> 成绩查询
+                </a>
+                <a href="#" onclick="showTab('logs')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors" id="nav-logs">
+                    <i data-lucide="clipboard-list" class="w-5 h-5 text-purple-400"></i> 操作日志
+                </a>
+                <a href="#" onclick="showTab('qa')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors" id="nav-qa">
+                    <i data-lucide="message-circle-question" class="w-5 h-5 text-cyan-400"></i> 知识库
+                </a>
+                <a href="#" onclick="showTab('analysis')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors" id="nav-analysis">
+                    <i data-lucide="brain" class="w-5 h-5 text-pink-400"></i> AI分析
+                </a>
+                <a href="#" onclick="showTab('autonomous')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors" id="nav-autonomous">
+                    <i data-lucide="graduation-cap" class="w-5 h-5 text-indigo-400"></i> 自主学习
+                </a>
+            </nav>
+            <div class="p-6 mt-auto border-t border-slate-800">
+                <div class="flex items-center gap-2 mb-2">
+                    <span id="server-status-dot" class="w-2 h-2 bg-slate-500 rounded-full"></span>
+                    <span id="server-status-text" class="text-sm text-slate-300">正在连接后台</span>
+                </div>
+                <p class="text-xs text-slate-500">ChemVR v2.0 · Spring Boot</p>
+            </div>
+        </aside>
+
+        <main class="flex-1 overflow-y-auto">
+            <header class="bg-white border-b border-slate-200 px-8 py-4 flex justify-between items-center sticky top-0 z-10">
+                <div>
+                    <h2 id="page-title" class="text-xl font-bold text-slate-900">数据总览</h2>
+                    <p id="page-subtitle" class="text-sm text-slate-500">实时监控实验进度与安全状态</p>
+                </div>
+                <div class="flex items-center gap-3 flex-wrap justify-end">
+                    <button onclick="seedDemoData()" class="flex items-center gap-2 px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i> 演示数据
+                    </button>
+                    <button onclick="exportCsv('scores')" class="flex items-center gap-2 px-3 py-2 text-sm bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors">
+                        <i data-lucide="download" class="w-4 h-4"></i> 成绩导出
+                    </button>
+                    <button onclick="exportCsv('logs')" class="flex items-center gap-2 px-3 py-2 text-sm bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors">
+                        <i data-lucide="download" class="w-4 h-4"></i> 日志导出
+                    </button>
+                    <button onclick="exportCsv('qa')" class="flex items-center gap-2 px-3 py-2 text-sm bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors">
+                        <i data-lucide="download" class="w-4 h-4"></i> 问答导出
+                    </button>
+                    <button onclick="window.open('/bigscreen.html','_blank')" class="flex items-center gap-2 px-3 py-2 text-sm bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition-colors">
+                        <i data-lucide="monitor-play" class="w-4 h-4"></i> 数字大屏
+                    </button>
+                    <button onclick="refreshCurrentTab()" class="flex items-center gap-2 px-3 py-2 text-sm bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i> 刷新
+                    </button>
+                    <div class="flex items-center gap-3 text-sm text-slate-500">
+                        <i data-lucide="clock" class="w-4 h-4"></i>
+                        <span id="current-time"></span>
+                        <span id="last-updated" class="text-xs text-slate-400"></span>
+                    </div>
+                </div>
+            </header>
+
+            <div class="p-8">
+                <section id="tab-dashboard" class="space-y-6 fade-in">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div class="stat-card glass p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-500">已上线实验</p>
+                                    <h3 id="stat-experiments" class="text-3xl font-bold mt-2 text-blue-600">--</h3>
+                                </div>
+                                <div class="bg-blue-100 p-3 rounded-xl"><i data-lucide="beaker" class="w-6 h-6 text-blue-600"></i></div>
+                            </div>
+                        </div>
+                        <div class="stat-card glass p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-500">注册学生</p>
+                                    <h3 id="stat-students" class="text-3xl font-bold mt-2 text-emerald-600">--</h3>
+                                </div>
+                                <div class="bg-emerald-100 p-3 rounded-xl"><i data-lucide="users" class="w-6 h-6 text-emerald-600"></i></div>
+                            </div>
+                        </div>
+                        <div class="stat-card glass p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-500">操作记录</p>
+                                    <h3 id="stat-logs" class="text-3xl font-bold mt-2 text-amber-600">--</h3>
+                                </div>
+                                <div class="bg-amber-100 p-3 rounded-xl"><i data-lucide="activity" class="w-6 h-6 text-amber-600"></i></div>
+                            </div>
+                        </div>
+                        <div class="stat-card glass p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-500">AI 拦截风险</p>
+                                    <h3 id="stat-danger" class="text-3xl font-bold mt-2 text-red-600">--</h3>
+                                </div>
+                                <div class="bg-red-100 p-3 rounded-xl"><i data-lucide="shield-alert" class="w-6 h-6 text-red-600"></i></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 soft-ring">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="text-lg font-semibold flex items-center gap-2">
+                                <i data-lucide="radio-tower" class="w-5 h-5 text-emerald-400"></i> 进行中的实验
+                            </h4>
+                            <span id="active-session-count" class="badge badge-success">0 个</span>
+                        </div>
+                        <div id="active-sessions" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                            <p class="text-slate-400 italic">暂无进行中的实验，等待 Unity 客户端上报进度</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-950 text-white p-6 rounded-2xl shadow-sm border border-slate-800 soft-ring" id="integration-panel">
+                        <div class="flex items-center justify-between gap-3 mb-5">
+                            <div>
+                                <h4 class="text-lg font-semibold flex items-center gap-2">
+                                    <i data-lucide="waypoints" class="w-5 h-5 text-cyan-300"></i> VR · AI · Web 三层联动
+                                </h4>
+                                <p class="text-xs text-slate-400 mt-1">本次 VR 演示批次的实时证据链</p>
+                            </div>
+                            <span id="integration-status" class="badge bg-slate-800 text-slate-300">等待VR</span>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
+                            <div class="rounded-xl border border-slate-800 bg-slate-900 p-4">
+                                <div class="flex items-center justify-between mb-2"><span class="text-xs text-slate-400">VR 操作层</span><i data-lucide="glasses" class="w-4 h-4 text-cyan-300"></i></div>
+                                <p id="integration-vr-title" class="font-semibold">等待学生进入实验</p>
+                                <p id="integration-vr-step" class="text-sm text-slate-300 mt-1">步骤 --/-- · --%</p>
+                                <p id="integration-vr-reaction" class="text-xs text-cyan-200 mt-2">反应变量：等待 VR</p>
+                                <div class="w-full bg-slate-800 rounded-full h-1.5 mt-3"><div id="integration-vr-fill" class="bg-cyan-400 h-1.5 rounded-full transition-all" style="width:0%"></div></div>
+                            </div>
+                            <div class="rounded-xl border border-slate-800 bg-slate-900 p-4">
+                                <div class="flex items-center justify-between mb-2"><span class="text-xs text-slate-400">AI 安全层</span><i data-lucide="shield-check" class="w-4 h-4 text-emerald-300"></i></div>
+                                <p id="integration-ai-title" class="font-semibold">等待风险判断</p>
+                                <p id="integration-ai-detail" class="text-sm text-slate-300 mt-1">暂无事件</p>
+                                <p id="integration-ai-decision" class="text-xs text-slate-400 mt-2">学生决策：--</p>
+                            </div>
+                            <div class="rounded-xl border border-slate-800 bg-slate-900 p-4">
+                                <div class="flex items-center justify-between mb-2"><span class="text-xs text-slate-400">Web 教师层</span><i data-lucide="monitor-up" class="w-4 h-4 text-amber-300"></i></div>
+                                <p id="integration-web-title" class="font-semibold">监控台已连接</p>
+                                <p id="integration-web-detail" class="text-sm text-slate-300 mt-1">等待同步</p>
+                                <p id="integration-web-refresh" class="text-xs text-slate-400 mt-2">SSE 实时 · 轮询兜底</p>
+                            </div>
+                        </div>
+                        <div class="border-t border-slate-800 pt-4">
+                            <div class="flex items-center justify-between mb-3"><span class="text-sm font-medium text-slate-300">统一时间线</span><span id="integration-session" class="text-xs text-slate-500">--</span></div>
+                            <div id="integration-timeline" class="space-y-2 max-h-52 overflow-y-auto"><p class="text-sm text-slate-500">暂无事件</p></div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <h4 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                                <i data-lucide="shield-alert" class="w-5 h-5 text-red-400"></i> AI 拦截风险等级
+                            </h4>
+                            <div id="danger-level-chart" class="space-y-4">
+                                <p class="text-slate-400 italic">加载中...</p>
+                            </div>
+                        </div>
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <h4 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                                <i data-lucide="history" class="w-5 h-5 text-slate-400"></i> 最近活动
+                            </h4>
+                            <div id="recent-activities" class="space-y-3 max-h-64 overflow-y-auto">
+                                <p class="text-slate-400 italic">加载中...</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 soft-ring">
+                            <h4 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                                <i data-lucide="chart-line" class="w-5 h-5 text-blue-400"></i> 近7日实验趋势
+                            </h4>
+                            <div class="chart-box"><canvas id="trend-chart"></canvas></div>
+                        </div>
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 soft-ring">
+                            <h4 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                                <i data-lucide="pie-chart" class="w-5 h-5 text-purple-400"></i> 操作类型分布
+                            </h4>
+                            <div class="chart-box"><canvas id="operation-chart"></canvas></div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="tab-experiments" class="hidden space-y-6 fade-in">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <h2 class="text-2xl font-bold">实验课程管理</h2>
+                            <p class="text-slate-500 mt-1">管理虚拟仿真实验课程</p>
+                        </div>
+                        <button onclick="showCreateExperimentModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 transition-colors">
+                            <i data-lucide="plus" class="w-5 h-5"></i> 新增实验
+                        </button>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 border-b border-slate-200">
+                                <tr>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">ID</th>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">实验名称</th>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">分类</th>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">难度</th>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">预计时长</th>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">状态</th>
+                                </tr>
+                            </thead>
+                            <tbody id="experiments-table-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section id="tab-students" class="hidden space-y-6 fade-in">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <h2 class="text-2xl font-bold">学生档案管理</h2>
+                            <p class="text-slate-500 mt-1">追踪学生实验进度与表现</p>
+                        </div>
+                        <button onclick="showCreateStudentModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 transition-colors">
+                            <i data-lucide="user-plus" class="w-5 h-5"></i> 注册学生
+                        </button>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 border-b border-slate-200">
+                                <tr>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">学号</th>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">姓名</th>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">班级</th>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">注册时间</th>
+                                    <th class="px-6 py-4 font-semibold text-slate-600">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="students-table-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section id="tab-danger" class="hidden space-y-6 fade-in">
+                    <div>
+                        <h2 class="text-2xl font-bold">风险证据监控</h2>
+                        <p class="text-slate-500 mt-1">按 AI 拦截、学生决策与可控后果回溯每一次风险事件</p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="stat-card bg-white p-6 rounded-2xl shadow-sm border border-red-100">
+                            <div class="flex items-center gap-3 mb-3">
+                                <div class="bg-red-100 p-2 rounded-lg"><i data-lucide="alert-triangle" class="w-5 h-5 text-red-600"></i></div>
+                                <span class="text-sm font-medium text-slate-500">危险(3级)</span>
+                            </div>
+                            <h3 id="danger-level-3" class="text-3xl font-bold text-red-600">0</h3>
+                        </div>
+                        <div class="stat-card bg-white p-6 rounded-2xl shadow-sm border border-amber-100">
+                            <div class="flex items-center gap-3 mb-3">
+                                <div class="bg-amber-100 p-2 rounded-lg"><i data-lucide="alert-circle" class="w-5 h-5 text-amber-600"></i></div>
+                                <span class="text-sm font-medium text-slate-500">警告(2级)</span>
+                            </div>
+                            <h3 id="danger-level-2" class="text-3xl font-bold text-amber-600">0</h3>
+                        </div>
+                        <div class="stat-card bg-white p-6 rounded-2xl shadow-sm border border-blue-100">
+                            <div class="flex items-center gap-3 mb-3">
+                                <div class="bg-blue-100 p-2 rounded-lg"><i data-lucide="info" class="w-5 h-5 text-blue-600"></i></div>
+                                <span class="text-sm font-medium text-slate-500">提示(1级)</span>
+                            </div>
+                            <h3 id="danger-level-1" class="text-3xl font-bold text-blue-600">0</h3>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+                            <h4 class="font-semibold">风险证据时间线</h4>
+                            <span class="badge badge-danger" id="danger-count-badge">0 条</span>
+                        </div>
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 border-b border-slate-200">
+                                <tr>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">时间</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">学生</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">操作</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">阶段</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">危险类型</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">等级</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">反馈</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">决策结果</th>
+                                </tr>
+                            </thead>
+                            <tbody id="danger-table-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section id="tab-scores" class="hidden space-y-6 fade-in">
+                    <div>
+                        <h2 class="text-2xl font-bold">成绩查询</h2>
+                        <p class="text-slate-500 mt-1">查看学生实验成绩与表现</p>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 border-b border-slate-200">
+                                <tr>
+                                     <th class="px-6 py-3 font-semibold text-slate-600 text-sm">学生</th>
+                                     <th class="px-6 py-3 font-semibold text-slate-600 text-sm">实验</th>
+                                     <th class="px-6 py-3 font-semibold text-slate-600 text-sm">演示批次</th>
+                                     <th class="px-6 py-3 font-semibold text-slate-600 text-sm">成绩</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">步骤完成</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">危险次数</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">用时</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">提交时间</th>
+                                </tr>
+                            </thead>
+                            <tbody id="scores-table-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section id="tab-logs" class="hidden space-y-6 fade-in">
+                    <div>
+                        <h2 class="text-2xl font-bold">操作日志</h2>
+                        <p class="text-slate-500 mt-1">全量回溯学生操作行为</p>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+                            <h4 class="font-semibold">全部操作记录</h4>
+                            <div class="flex gap-2">
+                                <input type="text" id="log-search" placeholder="搜索操作..." class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" oninput="filterLogs()">
+                            </div>
+                        </div>
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 border-b border-slate-200">
+                                <tr>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">时间</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">学生</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">实验</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">操作</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">类型</th>
+                                    <th class="px-6 py-3 font-semibold text-slate-600 text-sm">状态</th>
+                                </tr>
+                            </thead>
+                            <tbody id="logs-table-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section id="tab-qa" class="hidden space-y-6 fade-in">
+                    <div>
+                        <h2 class="text-2xl font-bold">智能问答学情</h2>
+                        <p class="text-slate-500 mt-1">学生提问记录、知识点热度与识别准确率</p>
+                    </div>
+                    <div id="qa-stats" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <p class="text-slate-400 italic col-span-4">加载中...</p>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <h3 class="text-lg font-semibold mb-4">知识库条目</h3>
+                            <div id="qa-topics-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <p class="text-slate-400 italic col-span-2">加载中...</p>
+                            </div>
+                        </div>
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <h3 class="text-lg font-semibold mb-4">最近学生提问</h3>
+                            <div id="qa-log-list" class="space-y-3 max-h-[32rem] overflow-y-auto">
+                                <p class="text-slate-400 italic">加载中...</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="tab-analysis" class="hidden space-y-6 fade-in">
+                    <div>
+                        <h2 class="text-2xl font-bold">AI智能分析</h2>
+                        <p class="text-slate-500 mt-1">基于AI的危险操作分析与教学建议</p>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <h4 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                                <i data-lucide="shield-alert" class="w-5 h-5 text-red-400"></i> 危险操作频率分析
+                            </h4>
+                            <div id="danger-frequency-chart" class="space-y-3">
+                                <p class="text-slate-400 italic">加载中...</p>
+                            </div>
+                        </div>
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <h4 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                                <i data-lucide="lightbulb" class="w-5 h-5 text-amber-400"></i> AI教学建议
+                            </h4>
+                            <div id="ai-recommendations" class="space-y-3">
+                                <p class="text-slate-400 italic">加载中...</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <h4 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                            <i data-lucide="users" class="w-5 h-5 text-blue-400"></i> 学生危险操作排行
+                        </h4>
+                        <div id="student-danger-ranking" class="space-y-3">
+                            <p class="text-slate-400 italic">加载中...</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="tab-autonomous" class="hidden space-y-6 fade-in">
+                    <div>
+                        <h2 class="text-2xl font-bold">自主学习管理</h2>
+                        <p class="text-slate-500 mt-1">管理学生自主学习模式与实验进度</p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="stat-card glass p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-500">引导模式</p>
+                                    <p class="text-xs text-slate-400 mt-1">AI全程指导操作</p>
+                                </div>
+                                <div class="bg-blue-100 p-3 rounded-xl"><i data-lucide="book-open" class="w-6 h-6 text-blue-600"></i></div>
+                            </div>
+                        </div>
+                        <div class="stat-card glass p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-500">半自主模式</p>
+                                    <p class="text-xs text-slate-400 mt-1">AI适时提示帮助</p>
+                                </div>
+                                <div class="bg-amber-100 p-3 rounded-xl"><i data-lucide="compass" class="w-6 h-6 text-amber-600"></i></div>
+                            </div>
+                        </div>
+                        <div class="stat-card glass p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-500">全自主模式</p>
+                                    <p class="text-xs text-slate-400 mt-1">学生独立完成实验</p>
+                                </div>
+                                <div class="bg-emerald-100 p-3 rounded-xl"><i data-lucide="rocket" class="w-6 h-6 text-emerald-600"></i></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <h4 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                            <i data-lucide="beaker" class="w-5 h-5 text-emerald-400"></i> 可用实验课程
+                        </h4>
+                        <div id="autonomous-experiments" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <p class="text-slate-400 italic">加载中...</p>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <h4 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                            <i data-lucide="bar-chart-3" class="w-5 h-5 text-indigo-400"></i> 学生学习报告
+                        </h4>
+                        <div class="mb-4">
+                            <input id="report-student-id" class="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="输入学生ID查询报告">
+                            <button onclick="loadStudentReport()" class="ml-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors">查询</button>
+                        </div>
+                        <div id="student-report-content"></div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <div id="modal-overlay" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center" onclick="closeModal()">
+        <div class="bg-white rounded-2xl p-8 max-w-md w-full mx-4" onclick="event.stopPropagation()">
+            <div id="modal-content"></div>
+        </div>
+    </div>
+
+    <script>
+﻿        if (window.lucide) lucide.createIcons();
+
+        const state = { data: null, tab: 'dashboard', logFilter: '', pollInFlight: false, eventSource: null, lastEventId: 0 };
+        // Charts are recreated on each live refresh. Initialize their handles
+        // before the first dashboard render so a missing previous chart never
+        // aborts the rest of the VR/AI/Web evidence panel.
+        let trendChart = null;
+        let operationChart = null;
+
+        function escapeHtml(value) {
+            if (value === null || value === undefined) return '';
+            return String(value)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function formatTime(value) {
+            if (!value) return '--';
+            const d = new Date(value);
+            return isNaN(d.getTime()) ? escapeHtml(value) : d.toLocaleString('zh-CN');
+        }
+
+        function formatDuration(seconds) {
+            const sec = Number(seconds) || 0;
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${m}分${s}秒`;
+        }
+
+        function setServerConnection(connected, detail) {
+            const dot = document.getElementById('server-status-dot');
+            const text = document.getElementById('server-status-text');
+            if (dot) dot.className = connected
+                ? 'w-2 h-2 bg-green-500 rounded-full animate-pulse'
+                : 'w-2 h-2 bg-red-500 rounded-full';
+            if (text) text.textContent = connected ? '后台实时连接' : (detail || '后台连接断开');
+        }
+
+        function dangerStage(log) {
+            const type = String(log && log.operationType || '').trim().toUpperCase();
+            if (type === 'DANGER_INTERCEPT') return { label: 'AI 拦截', badge: 'badge-danger', key: 'INTERCEPT' };
+            if (type === 'DANGER_REPORT') {
+                if (log.studentProceeded === true) return { label: '学生继续体验', badge: 'badge-warning', key: 'DECISION' };
+                if (log.studentProceeded === false) return { label: '学生取消操作', badge: 'badge-success', key: 'DECISION' };
+                return { label: '等待学生决策', badge: 'badge-warning', key: 'DECISION' };
+            }
+            if (type.includes('DANGER_EXECUTION') || type.includes('DANGER_CONFIRMED')) {
+                return { label: '可控后果', badge: 'badge-danger', key: 'EXECUTION' };
+            }
+            return { label: '风险上报', badge: 'badge-info', key: 'REPORT' };
+        }
+
+        // One unsafe action can produce several evidence records. Dashboard
+        // metrics count its original risk record, while the risk page keeps
+        // every record so its causal chain remains inspectable. Older demo
+        // records use DANGER directly; newer clients use DANGER_INTERCEPT.
+        function getRiskIncidents(logs) {
+            const all = Array.isArray(logs) ? logs : [];
+            const originalRiskRecords = all.filter(log => {
+                const key = dangerStage(log).key;
+                return key !== 'DECISION' && key !== 'EXECUTION';
+            });
+            return originalRiskRecords.length ? originalRiskRecords : all;
+        }
+
+        function riskLevelDistribution(logs) {
+            const distribution = { '提示(1级)': 0, '警告(2级)': 0, '危险(3级)': 0 };
+            getRiskIncidents(logs).forEach(log => {
+                const level = Number(log.dangerLevel) || 1;
+                if (level >= 3) distribution['危险(3级)']++;
+                else if (level >= 2) distribution['警告(2级)']++;
+                else distribution['提示(1级)']++;
+            });
+            return distribution;
+        }
+
+        function updateClock() {
+            document.getElementById('current-time').textContent = new Date().toLocaleString('zh-CN');
+        }
+
+        function offlineReactionSnapshot() {
+            const now = new Date().toISOString();
+            return {
+                serverTime: now,
+                demo: true,
+                integration: {
+                    status: 'LIVE', studentId: 'demo-2024001', experimentId: 'exp_precipitation',
+                    runId: 'offline-demo', experimentName: '沉淀反应实验（离线演示）', generatedAt: now,
+                    vr: {
+                        currentStep: 2, totalSteps: 5, progress: 40, score: 78, status: 'IN_PROGRESS',
+                        focusedObject: 'CopperSulfateBeaker', operation: 'pour', reaction: '沉淀反应',
+                        equation: 'CuSO4+2NaOH->Cu(OH)2(s)+Na2SO4', chartProfile: 'precipitate',
+                        temperature: 25.8, ph: 8.6, gasFlow: 0, precipitateAmount: 0.62, reactionProgress: 0.64
+                    },
+                    ai: { eventType: 'SAFE_MONITORING', dangerLevel: 0, dangerType: '', decision: 'NONE', message: '本地演示快照' },
+                    web: { lastRefresh: now, offline: true },
+                    timeline: [
+                        { source: 'VR', eventType: 'VR_PROGRESS', title: '步骤 2 · 滴加氢氧化钠', detail: '单步骤聚焦 CopperSulfateBeaker', timestamp: now },
+                        { source: 'VR', eventType: 'REACTION_PRECIPITATION', title: '蓝色絮状沉淀生成', detail: '沉淀量 62% · pH 8.6', timestamp: now }
+                    ]
+                }
+            };
+        }
+
+        async function fetchRealtime() {
+            try {
+                const r = await fetch('/api/teacher/realtime');
+                if (!r.ok) {
+                    console.warn('Realtime API returned', r.status);
+                    setServerConnection(false, `后台未响应 (${r.status})`);
+                    return offlineReactionSnapshot();
+                }
+                const data = await r.json();
+                setServerConnection(true);
+                return data;
+            } catch (e) {
+                console.error('Realtime API error:', e);
+                setServerConnection(false);
+                return offlineReactionSnapshot();
+            }
+        }
+
+        async function fetchTeacherApi(endpoint) {
+            try {
+                const r = await fetch('/api/teacher' + endpoint);
+                if (!r.ok) { console.warn(`Teacher API ${endpoint} returned`, r.status); return null; }
+                return await r.json();
+            } catch (e) { console.error('Teacher API error:', e); return null; }
+        }
+
+        async function pollRealtime() {
+            if (state.pollInFlight) return;
+            state.pollInFlight = true;
+            try {
+                const data = await fetchRealtime();
+                if (data) {
+                    state.data = data;
+                    renderTab(state.tab);
+                    updateLastUpdated(data);
+                }
+            } finally {
+                state.pollInFlight = false;
+            }
+        }
+
+        function connectRealtimeStream() {
+            if (!window.EventSource) return;
+            if (state.eventSource) state.eventSource.close();
+            const stream = new EventSource('/api/teacher/realtime/stream');
+            state.eventSource = stream;
+            stream.onopen = () => setServerConnection(true, '后台实时连接');
+            stream.onmessage = () => pollRealtime();
+            ['VR_PROGRESS', 'VR_OPERATION', 'AI_DANGER_DETECTED', 'AI_DANGER_INTERCEPT', 'AI_DANGER_DECISION', 'AI_QA']
+                .forEach(type => stream.addEventListener(type, event => {
+                    if (event.lastEventId) state.lastEventId = Number(event.lastEventId) || state.lastEventId;
+                    pollRealtime();
+                }));
+            stream.onerror = () => {
+                setServerConnection(false, '实时流断开，使用快照轮询');
+                stream.close();
+                state.eventSource = null;
+                window.setTimeout(connectRealtimeStream, 5000);
+            };
+        }
+
+        function updateLastUpdated(data) {
+            const el = document.getElementById('last-updated');
+            if (el && data.serverTime) {
+                el.textContent = '更新于 ' + new Date(data.serverTime).toLocaleTimeString('zh-CN');
+            }
+        }
+
+        async function refreshCurrentTab() {
+            const data = await fetchRealtime();
+            if (!data) { state.data = offlineReactionSnapshot(); renderTab(state.tab); return; }
+            state.data = data;
+            renderTab(state.tab);
+            updateLastUpdated(data);
+        }
+
+        function exportCsv(type) {
+            window.open('/api/teacher/export/' + type, '_blank');
+        }
+
+        async function seedDemoData() {
+            if (!confirm('将生成近7日演示数据。建议先清空当前演示数据，是否继续？')) return;
+            const r = await fetch('/api/teacher/demo/seed?days=7&clear=true', { method: 'POST' });
+            const result = await r.json();
+            alert('演示数据已生成：操作日志 ' + (result.operationLogs || 0) + ' 条，成绩 ' + (result.scoreRecords || 0) + ' 条，问答 ' + (result.qaLogs || 0) + ' 条');
+            await refreshCurrentTab();
+        }
+
+        const pageTitles = {
+            dashboard: ['数据总览', '实时监控实验进度与安全状态'],
+            experiments: ['实验管理', '管理虚拟仿真实验课程'],
+            students: ['学生管理', '追踪学生实验进度与表现'],
+            danger: ['风险证据监控', '回溯 AI 拦截、学生决策与可控后果'],
+            scores: ['成绩查询', '查看学生实验成绩与表现'],
+            logs: ['操作日志', '全量回溯学生操作行为'],
+            qa: ['知识库', '智能答疑系统知识条目'],
+            analysis: ['AI分析', '基于AI的危险操作分析与教学建议'],
+            autonomous: ['自主学习', '管理学生自主学习模式与实验进度']
+        };
+
+        function showTab(tabId) {
+            state.tab = tabId;
+            document.querySelectorAll('main section').forEach(s => s.classList.add('hidden'));
+            const panel = document.getElementById('tab-' + tabId);
+            if (panel) panel.classList.remove('hidden');
+            document.querySelectorAll('aside nav a').forEach(a => a.classList.remove('bg-slate-800'));
+            const nav = document.getElementById('nav-' + tabId);
+            if (nav) nav.classList.add('bg-slate-800');
+            const title = pageTitles[tabId];
+            if (title) {
+                document.getElementById('page-title').textContent = title[0];
+                document.getElementById('page-subtitle').textContent = title[1];
+            }
+            renderTab(tabId);
+        }
+
+        function renderTab(tabId) {
+            if (!state.data) return;
+            switch (tabId) {
+                case 'dashboard': renderDashboard(state.data); renderDashboardCharts(state.data); renderActiveSessions(state.data); renderIntegration(state.data); break;
+                case 'experiments': renderExperiments(state.data); break;
+                case 'students': renderStudents(state.data); break;
+                case 'danger': renderDanger(state.data); break;
+                case 'scores': renderScores(state.data); break;
+                case 'logs': renderLogs(state.data); break;
+                case 'qa': renderQA(state.data); break;
+                case 'analysis': renderAnalysis(state.data); break;
+                case 'autonomous': renderAutonomous(state.data); break;
+            }
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function renderDashboard(data) {
+            const exps = Array.isArray(data.experiments) ? data.experiments : [];
+            const students = Array.isArray(data.students) ? data.students : [];
+            const dash = data.dashboard || {};
+            const riskLogs = getRiskIncidents(data.dangerLogs);
+            document.getElementById('stat-experiments').textContent = exps.length || 0;
+            document.getElementById('stat-students').textContent = students.length || 0;
+            document.getElementById('stat-logs').textContent = dash.totalLogs || 0;
+            document.getElementById('stat-danger').textContent = riskLogs.length || 0;
+
+            const dist = riskLevelDistribution(data.dangerLogs);
+            const total = Object.values(dist).reduce((a, b) => a + (Number(b) || 0), 0) || 1;
+            const colors = { '提示(1级)': 'bg-blue-500', '警告(2级)': 'bg-amber-500', '危险(3级)': 'bg-red-500' };
+            document.getElementById('danger-level-chart').innerHTML = Object.entries(dist).map(([key, val]) => {
+                const count = Number(val) || 0;
+                const pct = ((count / total) * 100).toFixed(1);
+                return `<div>
+                    <div class="flex justify-between text-sm mb-1"><span>${escapeHtml(key)}</span><span class="font-semibold">${count}次</span></div>
+                    <div class="w-full bg-slate-100 rounded-full h-2"><div class="${colors[key] || 'bg-slate-400'} h-2 rounded-full progress-bar" style="width:${pct}%"></div></div>
+                </div>`;
+            }).join('') || '<p class="text-slate-400 italic text-center py-4">暂无数据</p>';
+
+            const activities = [];
+            riskLogs.forEach(log => activities.push({ time: log.timestamp, text: `${log.studentId || '未知学生'} 触发高风险，AI 已拦截：${log.dangerType || log.operation || '未知'}`, cls: 'text-red-600' }));
+            (data.recentScores || []).forEach(score => activities.push({ time: score.submittedAt, text: `${score.studentId || '未知学生'} 完成实验 ${score.experimentId || '--'}，得分 ${score.score}/${score.maxScore}`, cls: 'text-blue-600' }));
+            activities.sort((a, b) => new Date(b.time || 0) - new Date(a.time || 0));
+            document.getElementById('recent-activities').innerHTML = activities.length ? activities.slice(0, 10).map(item => `
+                <div class="flex items-start justify-between gap-3 p-3 rounded-lg bg-slate-50 border border-slate-100">
+                    <p class="text-sm ${item.cls}">${escapeHtml(item.text)}</p>
+                    <span class="text-xs text-slate-400 whitespace-nowrap">${formatTime(item.time)}</span>
+                </div>
+            `).join('') : '<p class="text-slate-400 italic text-center py-4">暂无活动</p>';
+        }
+
+﻿        function renderDashboardCharts(data) {
+            if (typeof Chart === 'undefined') return;
+
+            const trendCanvas = document.getElementById('trend-chart');
+            if (trendCanvas && data.trends && data.trends.length) {
+                const trends = data.trends;
+                if (trendChart) trendChart.destroy();
+                trendChart = new Chart(trendCanvas, {
+                    type: 'line',
+                    data: {
+                        labels: trends.map(t => t.date.slice(5)),
+                        datasets: [
+                            { label: '操作记录', data: trends.map(t => t.operations || 0), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.10)', tension: 0.35, fill: true },
+                            { label: '危险证据记录', data: trends.map(t => t.dangers || 0), borderColor: '#dc2626', backgroundColor: 'rgba(220,38,38,0.08)', tension: 0.35, fill: true },
+                            { label: '成绩提交', data: trends.map(t => t.scores || 0), borderColor: '#16a34a', backgroundColor: 'rgba(22,163,74,0.08)', tension: 0.35, fill: false }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: { legend: { labels: { usePointStyle: true, boxWidth: 8 } } },
+                        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                    }
+                });
+            }
+
+            const opCanvas = document.getElementById('operation-chart');
+            const opDist = data.operationTypeDistribution || {};
+            const labels = Object.keys(opDist);
+            const values = Object.values(opDist);
+            if (opCanvas && labels.length) {
+                if (operationChart) operationChart.destroy();
+                operationChart = new Chart(opCanvas, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{ data: values, backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#14b8a6', '#f97316', '#64748b'] }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        cutout: '58%',
+                        plugins: { legend: { position: 'right', labels: { usePointStyle: true, boxWidth: 8 } } }
+                    }
+                });
+            }
+        }
+
+
+        function renderActiveSessions(data) {
+            const sessions = data.activeSessions || [];
+            const container = document.getElementById('active-sessions');
+            const count = document.getElementById('active-session-count');
+            if (count) count.textContent = sessions.length + ' 个';
+            if (!container) return;
+            if (!sessions.length) {
+                container.innerHTML = '<p class="text-slate-400 italic">暂无进行中的实验，等待 Unity 客户端上报进度</p>';
+                return;
+            }
+            container.innerHTML = sessions.map(s => {
+                const pct = Math.round(Number(s.progress) || 0);
+                const active = (s.status || '').toUpperCase() !== 'COMPLETED';
+                return '<div class="p-4 rounded-xl border border-slate-200 bg-slate-50">' +
+                    '<div class="flex items-start justify-between gap-3 mb-2">' +
+                        '<div><p class="font-semibold text-slate-900">' + escapeHtml(s.studentId || '--') + '</p>' +
+                        '<p class="text-xs text-slate-500">' + escapeHtml(s.experimentName || s.experimentId || '--') + '</p></div>' +
+                        '<span class="badge ' + (active ? 'badge-success' : 'badge-info') + '">' + escapeHtml(s.status || 'IN_PROGRESS') + '</span>' +
+                    '</div>' +
+                    '<div class="flex justify-between text-xs text-slate-500 mb-1"><span>步骤 ' + escapeHtml(s.currentStep) + '/' + escapeHtml(s.totalSteps) + '</span><span>' + pct + '%</span></div>' +
+                    '<div class="w-full bg-slate-200 rounded-full h-2"><div class="bg-emerald-500 h-2 rounded-full" style="width:' + pct + '%"></div></div>' +
+                '</div>';
+            }).join('');
+        }
+
+        function renderIntegration(data) {
+            const integration = data.integration || {};
+            const vr = integration.vr || {};
+            const ai = integration.ai || {};
+            const web = integration.web || {};
+            const live = integration.status === 'LIVE';
+            const completed = integration.status === 'COMPLETED';
+            const danger = Number(ai.dangerLevel || 0) >= 2 || ai.eventType === 'DANGER_INTERCEPTED';
+            const status = document.getElementById('integration-status');
+            if (status) {
+                status.textContent = live ? (danger ? 'AI已拦截' : '实时运行') : completed ? '实验已完成' : '等待VR';
+                status.className = 'badge ' + (danger ? 'badge-danger' : live ? 'badge-success' : completed ? 'badge-info' : 'bg-slate-800 text-slate-300');
+            }
+            const name = integration.experimentName || integration.experimentId || '等待学生进入实验';
+            const pct = Math.max(0, Math.min(100, Number(vr.progress) || 0));
+            const step = `${vr.currentStep ?? '--'}/${vr.totalSteps ?? '--'}`;
+            const student = integration.studentId || '--';
+            const experiment = integration.experimentId || '--';
+            const runId = integration.runId || '';
+            const decisionMap = { CONTINUE: '已确认继续体验', CANCEL: '已取消危险操作', EXECUTED: '危险后果已模拟', PENDING: '等待学生决策', NONE: '暂无决策' };
+            const eventMap = { DANGER_INTERCEPTED: '检测到高风险操作', DANGER_EXECUTED: '危险后果已模拟', SAFE_OPERATION: '操作安全', SAFE_MONITORING: 'AI持续监测', WAITING_FOR_VR: '等待VR数据' };
+            const vrTitle = document.getElementById('integration-vr-title');
+            const vrStep = document.getElementById('integration-vr-step');
+            const vrReaction = document.getElementById('integration-vr-reaction');
+            const vrFill = document.getElementById('integration-vr-fill');
+            if (vrTitle) vrTitle.textContent = live || completed ? name : '等待学生进入实验';
+            if (vrStep) vrStep.textContent = live || completed ? `步骤 ${step} · ${Math.round(pct)}%` : '步骤 --/-- · --%';
+            if (vrReaction) {
+                if (live || completed) {
+                    const reaction = vr.reaction || '等待反应';
+                    const focused = vr.focusedObject || '当前器材未上报';
+                    const temp = Number(vr.temperature || 0).toFixed(1);
+                    const ph = Number(vr.ph || 0).toFixed(1);
+                    const gas = Number(vr.gasFlow || 0).toFixed(2);
+                    const precip = Math.round(Number(vr.precipitateAmount || 0) * 100);
+                    vrReaction.textContent = `${reaction} · ${focused} · T ${temp}℃ · pH ${ph} · 气流 ${gas} · 沉淀 ${precip}%`;
+                } else {
+                    vrReaction.textContent = '反应变量：等待 VR';
+                }
+            }
+            if (vrFill) vrFill.style.width = `${pct}%`;
+            const aiTitle = document.getElementById('integration-ai-title');
+            const aiDetail = document.getElementById('integration-ai-detail');
+            const aiDecision = document.getElementById('integration-ai-decision');
+            if (aiTitle) aiTitle.textContent = eventMap[ai.eventType] || 'AI事件';
+            if (aiDetail) aiDetail.textContent = ai.dangerType ? `${ai.dangerType} · ${ai.dangerLevel || 0}级` : (ai.message || '暂无事件');
+            if (aiDecision) aiDecision.textContent = `学生决策：${decisionMap[ai.decision] || ai.decision || '--'}`;
+            const webDetail = document.getElementById('integration-web-detail');
+            const webRefresh = document.getElementById('integration-web-refresh');
+            if (webDetail) webDetail.textContent = live || completed ? `${student} · ${runId || experiment}` : '等待同步';
+            if (webRefresh) webRefresh.textContent = web.offline
+                ? '离线演示快照 · 后端恢复后自动切回实时'
+                : (web.lastRefresh ? `SSE 实时 · 最后同步 ${formatTime(web.lastRefresh)}` : 'SSE 实时 · 轮询兜底');
+            const session = document.getElementById('integration-session');
+            if (session) {
+                session.textContent = live || completed
+                    ? (runId ? `本次批次 ${runId}` : `${student} / ${experiment}`)
+                    : '暂无活动会话';
+                session.title = runId || '';
+            }
+
+            const timeline = Array.isArray(integration.timeline) ? integration.timeline : [];
+            const timelineEl = document.getElementById('integration-timeline');
+            if (!timelineEl) return;
+            if (!timeline.length) {
+                timelineEl.innerHTML = '<p class="text-sm text-slate-500">暂无事件，等待 VR 客户端上报</p>';
+                return;
+            }
+            const sourceColors = { VR: 'bg-cyan-400', AI: 'bg-rose-400', WEB: 'bg-amber-400' };
+            timelineEl.innerHTML = timeline.slice(0, 5).map(event => {
+                const eventDanger = (event.eventType || '').startsWith('DANGER') || Number(event.dangerLevel || 0) >= 2;
+                const eventDecision = event.operationType === 'DANGER_REPORT'
+                    && event.decision && event.decision !== 'NONE';
+                const showDecisionInDetail = event.operationType !== 'DANGER_REPORT'
+                    && event.decision && event.decision !== 'NONE';
+                const detail = showDecisionInDetail
+                    ? `${event.detail || ''} · ${decisionMap[event.decision] || event.decision}` : (event.detail || '');
+                return `<div class="flex items-start gap-3 rounded-lg bg-slate-900 px-3 py-2 border ${eventDanger ? 'border-rose-900' : 'border-slate-800'}">
+                    <span class="w-2 h-2 mt-1.5 rounded-full flex-shrink-0 ${sourceColors[event.source] || 'bg-slate-500'}"></span>
+                    <div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-sm ${eventDecision ? 'text-amber-300' : eventDanger ? 'text-rose-300' : 'text-slate-200'}">${escapeHtml(event.title || event.eventType || '事件')}</p><span class="text-xs text-slate-500 whitespace-nowrap">${formatTime(event.timestamp)}</span></div><p class="text-xs text-slate-400 truncate">${escapeHtml(detail)}</p></div>
+                </div>`;
+            }).join('');
+        }
+
+        function renderExperiments(data) {
+            const exps = Array.isArray(data.experiments) ? data.experiments : [];
+            const tbody = document.getElementById('experiments-table-body');
+            if (!exps.length) { tbody.innerHTML = '<tr><td colspan="6" class="px-6 py-12 text-center text-slate-400">暂无实验课程</td></tr>'; return; }
+            tbody.innerHTML = exps.map(exp => {
+                const diff = Number(exp.difficulty) || 1;
+                const level = diff >= 3 ? '高危' : diff >= 2 ? '中等' : '低风险';
+                const badge = diff >= 3 ? 'badge-danger' : diff >= 2 ? 'badge-warning' : 'badge-success';
+                return `<tr class="border-b border-slate-100 hover:bg-slate-50">
+                    <td class="px-6 py-4 text-sm text-slate-500">${escapeHtml(exp.id)}</td>
+                    <td class="px-6 py-4 text-sm font-semibold">${escapeHtml(exp.name)}</td>
+                    <td class="px-6 py-4 text-sm">${escapeHtml(exp.category || '--')}</td>
+                    <td class="px-6 py-4 text-sm"><span class="badge ${badge}">${level}</span></td>
+                    <td class="px-6 py-4 text-sm">${escapeHtml(exp.estimatedMinutes || 0)} 分钟</td>
+                    <td class="px-6 py-4 text-sm"><span class="badge ${exp.active === false ? 'badge-danger' : 'badge-success'}">${exp.active === false ? '已停用' : '启用'}</span></td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderStudents(data) {
+            const students = Array.isArray(data.students) ? data.students : [];
+            const tbody = document.getElementById('students-table-body');
+            if (!students.length) { tbody.innerHTML = '<tr><td colspan="5" class="px-6 py-12 text-center text-slate-400">暂无学生档案</td></tr>'; return; }
+            tbody.innerHTML = students.map(stu => {
+                const sid = stu.studentNumber || stu.id;
+                return `<tr class="border-b border-slate-100 hover:bg-slate-50">
+                    <td class="px-6 py-4 text-sm font-semibold">${escapeHtml(sid)}</td>
+                    <td class="px-6 py-4 text-sm">${escapeHtml(stu.name || '--')}</td>
+                    <td class="px-6 py-4 text-sm">${escapeHtml(stu.className || '--')}</td>
+                    <td class="px-6 py-4 text-sm text-slate-500">${formatTime(stu.registeredAt)}</td>
+                    <td class="px-6 py-4 text-sm"><button onclick="viewStudentDetail('${escapeHtml(sid)}')" class="bg-blue-50 hover:bg-blue-100 text-blue-600 px-3 py-1.5 rounded-lg transition-colors">查看详情</button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderDanger(data) {
+            const dist = riskLevelDistribution(data.dangerLogs);
+            document.getElementById('danger-level-3').textContent = dist['危险(3级)'] || 0;
+            document.getElementById('danger-level-2').textContent = dist['警告(2级)'] || 0;
+            document.getElementById('danger-level-1').textContent = dist['提示(1级)'] || 0;
+            const logs = data.dangerLogs || [];
+            document.getElementById('danger-count-badge').textContent = `${logs.length} 条证据`;
+            const tbody = document.getElementById('danger-table-body');
+            if (!logs.length) { tbody.innerHTML = '<tr><td colspan="8" class="px-6 py-12 text-center text-slate-400">暂无风险证据</td></tr>'; return; }
+            tbody.innerHTML = logs.map(log => {
+                const proceed = log.studentProceeded === true ? '继续操作' : log.studentProceeded === false ? '已取消' : '等待决策';
+                const stage = dangerStage(log);
+                return `<tr class="border-b border-slate-100 hover:bg-red-50">
+                    <td class="px-6 py-3 text-sm text-slate-500">${formatTime(log.timestamp)}</td>
+                    <td class="px-6 py-3 text-sm font-semibold">${escapeHtml(log.studentId || '--')}</td>
+                    <td class="px-6 py-3 text-sm max-w-xs truncate">${escapeHtml(log.operation || '--')}</td>
+                    <td class="px-6 py-3 text-sm"><span class="badge ${stage.badge}">${escapeHtml(stage.label)}</span></td>
+                    <td class="px-6 py-3 text-sm text-red-600 font-medium">${escapeHtml(log.dangerType || '--')}</td>
+                    <td class="px-6 py-3 text-sm"><span class="badge badge-danger">${Number(log.dangerLevel) || 0}级</span></td>
+                    <td class="px-6 py-3 text-sm text-slate-500 max-w-xs">${escapeHtml(log.feedback || '--')}</td>
+                    <td class="px-6 py-3 text-sm">${escapeHtml(proceed)}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderScores(data) {
+            const scores = data.recentScores || [];
+            const tbody = document.getElementById('scores-table-body');
+            if (!scores.length) { tbody.innerHTML = '<tr><td colspan="8" class="px-6 py-12 text-center text-slate-400">暂无成绩记录</td></tr>'; return; }
+            tbody.innerHTML = scores.map(s => {
+                const pct = s.maxScore > 0 ? Math.round((s.score / s.maxScore) * 100) : 0;
+                const scoreColor = pct >= 80 ? 'text-green-600' : pct >= 60 ? 'text-blue-600' : 'text-red-600';
+                return `<tr class="border-b border-slate-100 hover:bg-slate-50">
+                     <td class="px-6 py-3 text-sm font-medium">${escapeHtml(s.studentId || '--')}</td>
+                     <td class="px-6 py-3 text-sm">${escapeHtml(s.experimentId || '--')}</td>
+                     <td class="px-6 py-3 text-sm font-mono text-xs text-slate-500" title="${escapeHtml(s.runId || '')}">${escapeHtml(s.runId ? s.runId.substring(0, 18) : '--')}</td>
+                     <td class="px-6 py-3 text-sm font-bold ${scoreColor}">${s.score}/${s.maxScore} (${pct}%)</td>
+                    <td class="px-6 py-3 text-sm">${s.completedSteps || 0}/${s.totalSteps || 0}</td>
+                    <td class="px-6 py-3 text-sm">${Number(s.dangerCount) > 0 ? `<span class="badge badge-danger">${s.dangerCount}次</span>` : '<span class="badge badge-success">0次</span>'}</td>
+                    <td class="px-6 py-3 text-sm text-slate-500">${formatDuration(s.durationSeconds)}</td>
+                    <td class="px-6 py-3 text-sm text-slate-500">${formatTime(s.submittedAt)}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderLogs(data) {
+            const logs = data.allLogs || [];
+            const filtered = state.logFilter ? logs.filter(log =>
+                (log.operation || '').toLowerCase().includes(state.logFilter) ||
+                (log.studentId || '').toLowerCase().includes(state.logFilter) ||
+                (log.dangerType || '').toLowerCase().includes(state.logFilter) ||
+                (log.operationType || '').toLowerCase().includes(state.logFilter)
+            ) : logs;
+            const tbody = document.getElementById('logs-table-body');
+            if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="6" class="px-6 py-12 text-center text-slate-400">暂无操作日志</td></tr>'; return; }
+            tbody.innerHTML = filtered.slice(0, 200).map(log => {
+                const danger = log.danger === true;
+                return `<tr class="border-b border-slate-100 hover:bg-slate-50">
+                    <td class="px-6 py-3 text-sm text-slate-500">${formatTime(log.timestamp)}</td>
+                    <td class="px-6 py-3 text-sm font-medium">${escapeHtml(log.studentId || '--')}</td>
+                    <td class="px-6 py-3 text-sm">${escapeHtml(log.experimentId || '--')}</td>
+                    <td class="px-6 py-3 text-sm max-w-xs truncate">${escapeHtml(log.operation || '--')}</td>
+                    <td class="px-6 py-3 text-sm">${escapeHtml(log.operationType || '--')}</td>
+                    <td class="px-6 py-3"><span class="badge ${danger ? 'badge-danger' : 'badge-success'}">${danger ? '危险' : '正常'}</span></td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderQA(data) {
+            const stats = data.qaStats || {};
+            const total = stats.totalQuestions || 0;
+            const accurate = stats.accurateQuestions || 0;
+            const accuracy = total > 0 ? ((accurate / total) * 100).toFixed(1) : '0.0';
+            document.getElementById('qa-stats').innerHTML = `
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200"><p class="text-3xl font-bold text-blue-600">${total}</p><p class="text-sm text-slate-500 mt-1">学生提问总数</p></div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200"><p class="text-3xl font-bold text-green-600">${accurate}</p><p class="text-sm text-slate-500 mt-1">准确回答</p></div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200"><p class="text-3xl font-bold text-amber-600">${accuracy}%</p><p class="text-sm text-slate-500 mt-1">回答准确率</p></div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200"><p class="text-3xl font-bold text-purple-600">${Object.keys(stats.questionsByStudent || {}).length}</p><p class="text-sm text-slate-500 mt-1">提问学生数</p></div>
+            `;
+
+            const topics = data.qaTopics || [];
+            const topicsGrid = document.getElementById('qa-topics-grid');
+            topicsGrid.innerHTML = topics.length ? topics.map(topic => `
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 card-hover cursor-pointer" onclick="askQuestion('${escapeHtml(topic)}')">
+                    <div class="flex items-center gap-3 mb-2"><div class="bg-blue-100 p-2 rounded-lg"><i data-lucide="book-open" class="w-4 h-4 text-blue-600"></i></div><h5 class="font-semibold text-slate-900">${escapeHtml(topic)}</h5></div>
+                    <p class="text-sm text-slate-500">点击查看知识解答</p>
+                </div>
+            `).join('') : '<p class="text-slate-400 italic col-span-2 text-center py-8">暂无知识条目</p>';
+
+            const qaLogs = data.qaLogs || [];
+            document.getElementById('qa-log-list').innerHTML = qaLogs.length ? qaLogs.map(log => `
+                <div class="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                    <div class="flex justify-between items-start gap-3 mb-1"><p class="text-sm font-semibold">${escapeHtml(log.studentId || '未知学生')}</p><span class="text-xs text-slate-400 whitespace-nowrap">${formatTime(log.askedAt)}</span></div>
+                    <p class="text-sm text-slate-600">${escapeHtml(log.question || '--')}</p>
+                    <p class="text-xs text-slate-400 mt-1 truncate">${escapeHtml(log.answer || '--')}</p>
+                </div>
+            `).join('') : '<p class="text-slate-400 italic text-center py-4">暂无提问记录</p>';
+        }
+
+        function renderAnalysis(data) {
+            const analysis = data.dangerAnalysis || {};
+            const freq = analysis.dangerFrequency || {};
+            const entries = Object.entries(freq);
+            const freqDiv = document.getElementById('danger-frequency-chart');
+            if (!entries.length) {
+                freqDiv.innerHTML = '<p class="text-slate-400 italic text-center py-4">暂无危险操作数据</p>';
+            } else {
+                const maxVal = Math.max(...entries.map(e => e[1]));
+                freqDiv.innerHTML = entries.sort((a, b) => b[1] - a[1]).map(([type, count]) => {
+                    const pct = maxVal > 0 ? ((count / maxVal) * 100).toFixed(0) : 0;
+                    return `<div><div class="flex justify-between text-sm mb-1"><span class="font-medium">${escapeHtml(type)}</span><span class="text-red-600 font-semibold">${count}次</span></div><div class="w-full bg-slate-100 rounded-full h-2"><div class="bg-red-500 h-2 rounded-full progress-bar" style="width:${pct}%"></div></div></div>`;
+                }).join('');
+            }
+
+            const recs = analysis.recommendations || [];
+            document.getElementById('ai-recommendations').innerHTML = recs.length ? recs.map((rec, i) => `
+                <div class="flex items-start gap-3 p-3 rounded-lg bg-amber-50 border border-amber-100"><div class="bg-amber-200 p-1.5 rounded-lg text-amber-700 text-xs font-bold">${i + 1}</div><p class="text-sm text-slate-700">${escapeHtml(rec)}</p></div>
+            `).join('') : '<p class="text-slate-400 italic text-center py-4">暂无教学建议</p>';
+
+            const ranking = analysis.dangerByStudent || {};
+            const studentEntries = Object.entries(ranking);
+            document.getElementById('student-danger-ranking').innerHTML = studentEntries.length ? studentEntries.sort((a, b) => b[1] - a[1]).slice(0, 10).map(([sid, count], i) => `
+                <div class="flex items-center justify-between p-3 rounded-lg ${i < 3 ? 'bg-red-50 border border-red-100' : 'bg-slate-50 border border-slate-100'}">
+                    <div class="flex items-center gap-3"><span class="text-sm font-bold ${i < 3 ? 'text-red-600' : 'text-slate-500'}">#${i + 1}</span><span class="text-sm font-medium">${escapeHtml(sid)}</span></div>
+                    <span class="badge badge-danger">${count}次危险操作</span>
+                </div>
+            `).join('') : '<p class="text-slate-400 italic text-center py-4">暂无学生危险操作数据</p>';
+        }
+
+        function renderAutonomous(data) {
+            const exps = data.vrExperiments || [];
+            const grid = document.getElementById('autonomous-experiments');
+            if (!exps.length) { grid.innerHTML = '<p class="text-slate-400 italic col-span-2 text-center py-8">暂无可用实验</p>'; return; }
+            grid.innerHTML = exps.map(exp => {
+                const dangerBadge = exp.dangerLevel === '高危' ? 'badge-danger' : exp.dangerLevel === '中等' ? 'badge-warning' : 'badge-success';
+                const diffStars = '<span class="text-amber-500">★</span>'.repeat(exp.difficulty || 1);
+                return `<div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 card-hover">
+                    <div class="flex justify-between items-start mb-3"><h5 class="font-semibold text-slate-900">${escapeHtml(exp.name)}</h5><span class="badge ${dangerBadge}">${escapeHtml(exp.dangerLevel)}</span></div>
+                    <p class="text-sm text-slate-500 mb-3">${escapeHtml(exp.description || '')}</p>
+                    <div class="flex items-center gap-4 text-sm text-slate-400"><span>难度: ${diffStars}</span><span>约${exp.estimatedMinutes}分钟</span><span>${exp.totalSteps}步</span></div>
+                    <div class="mt-3 flex gap-2"><button onclick="viewExperimentHints('${escapeHtml(exp.id)}')" class="text-xs bg-blue-50 hover:bg-blue-100 text-blue-600 px-3 py-1.5 rounded-lg transition-colors">查看提示</button><button onclick="startAutonomousMode('${escapeHtml(exp.id)}')" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-600 px-3 py-1.5 rounded-lg transition-colors">启动学习</button></div>
+                </div>`;
+            }).join('');
+        }
+
+        async function viewExperimentHints(experimentId) {
+            const hints = await fetchTeacherApi(`/experiment/${experimentId}/hints`);
+            if (!hints) return;
+            const hintsList = hints.hints || [];
+            document.getElementById('modal-content').innerHTML = `
+                <h3 class="text-xl font-bold mb-4">${escapeHtml(hints.experimentId || experimentId)} 实验提示</h3>
+                <div class="space-y-3 max-h-96 overflow-y-auto">${hintsList.map(h => `<div class="p-3 rounded-lg bg-slate-50 border border-slate-100"><p class="text-sm font-semibold text-blue-600 mb-1">${escapeHtml(h.title)}</p><p class="text-sm text-slate-600">${escapeHtml(h.content)}</p></div>`).join('')}</div>
+                <button onclick="closeModal()" class="mt-4 w-full bg-slate-100 hover:bg-slate-200 py-2 rounded-lg transition-colors">关闭</button>
+            `;
+            document.getElementById('modal-overlay').classList.remove('hidden');
+        }
+
+        async function viewStudentDetail(studentId) {
+            const stats = await fetchTeacherApi(`/student/${studentId}/stats`);
+            if (!stats) return;
+            document.getElementById('modal-content').innerHTML = `
+                <h3 class="text-xl font-bold mb-4">学生详情 #${escapeHtml(studentId)}</h3>
+                <div class="space-y-3">
+                    <div class="flex justify-between"><span class="text-slate-500">总操作次数</span><span class="font-semibold">${stats.totalOperations}</span></div>
+                    <div class="flex justify-between"><span class="text-slate-500">危险操作</span><span class="font-semibold text-red-600">${stats.dangerOperations}</span></div>
+                    <div class="flex justify-between"><span class="text-slate-500">危险率</span><span class="font-semibold">${stats.dangerRate}</span></div>
+                    <div class="flex justify-between"><span class="text-slate-500">平均成绩</span><span class="font-semibold text-blue-600">${stats.averageScore}</span></div>
+                    <div class="flex justify-between"><span class="text-slate-500">完成实验数</span><span class="font-semibold">${stats.experimentCount}</span></div>
+                </div>
+                <button onclick="closeModal()" class="mt-6 w-full bg-slate-100 hover:bg-slate-200 py-2 rounded-lg transition-colors">关闭</button>
+            `;
+            document.getElementById('modal-overlay').classList.remove('hidden');
+        }
+
+        async function startAutonomousMode(experimentId) {
+            document.getElementById('modal-content').innerHTML = `
+                <h3 class="text-xl font-bold mb-4">启动自主学习</h3><p class="text-sm text-slate-500 mb-4">实验: ${escapeHtml(experimentId)}</p>
+                <div class="space-y-3 mb-4">
+                    <label class="flex items-center gap-3 p-3 rounded-lg bg-blue-50 border border-blue-200 cursor-pointer"><input type="radio" name="mode" value="Guided" checked class="text-blue-600"><div><span class="font-medium">引导模式</span><p class="text-xs text-slate-500">AI全程指导每一步操作</p></div></label>
+                    <label class="flex items-center gap-3 p-3 rounded-lg bg-amber-50 border border-amber-200 cursor-pointer"><input type="radio" name="mode" value="SemiAutonomous" class="text-amber-600"><div><span class="font-medium">半自主模式</span><p class="text-xs text-slate-500">AI适时提示，学生自主操作</p></div></label>
+                    <label class="flex items-center gap-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 cursor-pointer"><input type="radio" name="mode" value="FullyAutonomous" class="text-emerald-600"><div><span class="font-medium">全自主模式</span><p class="text-xs text-slate-500">学生独立完成，AI仅监控安全</p></div></label>
+                </div>
+                <button onclick="confirmStartMode('${escapeHtml(experimentId)}')" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg transition-colors">确认启动</button>
+                <button onclick="closeModal()" class="mt-2 w-full bg-slate-100 hover:bg-slate-200 py-2 rounded-lg transition-colors">取消</button>
+            `;
+            document.getElementById('modal-overlay').classList.remove('hidden');
+        }
+
+        async function confirmStartMode(experimentId) {
+            const checked = document.querySelector('input[name="mode"]:checked');
+            if (!checked) return;
+            const mode = checked.value;
+            const result = await fetch('/api/vr/autonomous/start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ studentId: 'admin', experimentId, mode, enableHints: true, enableDangerWarning: true })
+            });
+            const data = await result.json();
+            closeModal();
+            alert(`自主学习模式已启动！\n实验: ${experimentId}\n模式: ${mode}\n状态: ${data.message || '成功'}`);
+        }
+
+        async function askQuestion(topic) {
+            try {
+                const response = await fetch('/api/vr/qa', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ studentId: 'admin', question: topic, source: 'teacher_preview' })
+                });
+                const data = await response.json();
+                alert(`问题：${topic}\n\n${data.answer || '暂无答案'}`);
+            } catch (e) {
+                alert('问答接口调用失败，请确认后端已启动。');
+            }
+        }
+
+        async function loadStudentReport() {
+            const studentId = document.getElementById('report-student-id').value.trim();
+            if (!studentId) { alert('请输入学生ID'); return; }
+            const report = await fetchTeacherApi(`/student/${studentId}/report`);
+            if (!report) { document.getElementById('student-report-content').innerHTML = '<p class="text-slate-400 italic">未找到该学生报告</p>'; return; }
+            const levelColors = { '优秀': 'text-green-600', '良好': 'text-blue-600', '一般': 'text-amber-600', '需要加强': 'text-red-600' };
+            document.getElementById('student-report-content').innerHTML = `
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                    <div class="p-4 rounded-lg bg-blue-50 text-center"><p class="text-2xl font-bold text-blue-600">${report.totalExperiments}</p><p class="text-xs text-slate-500">完成实验</p></div>
+                    <div class="p-4 rounded-lg bg-emerald-50 text-center"><p class="text-2xl font-bold text-emerald-600">${report.averageScore?.toFixed(1) || 0}</p><p class="text-xs text-slate-500">平均成绩</p></div>
+                    <div class="p-4 rounded-lg bg-red-50 text-center"><p class="text-2xl font-bold text-red-600">${report.dangerEvents}</p><p class="text-xs text-slate-500">危险操作</p></div>
+                    <div class="p-4 rounded-lg bg-amber-50 text-center"><p class="text-2xl font-bold ${levelColors[report.overallLevel] || 'text-slate-600'}">${escapeHtml(report.overallLevel)}</p><p class="text-xs text-slate-500">综合评级</p></div>
+                </div>
+                ${report.suggestions && report.suggestions.length ? `<div class="mb-4"><h5 class="font-semibold mb-2">AI建议</h5><div class="space-y-2">${report.suggestions.map(s => `<div class="flex items-start gap-2 p-2 rounded bg-amber-50 border border-amber-100"><i data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i><p class="text-sm text-slate-700">${escapeHtml(s)}</p></div>`).join('')}</div></div>` : ''}
+                ${report.experimentDetails && report.experimentDetails.length ? `<div><h5 class="font-semibold mb-2">实验详情</h5><table class="w-full text-sm"><thead class="bg-slate-50"><tr><th class="px-3 py-2 text-left">实验</th><th class="px-3 py-2 text-left">成绩</th><th class="px-3 py-2 text-left">完成率</th><th class="px-3 py-2 text-left">时间</th></tr></thead><tbody>${report.experimentDetails.map(d => `<tr class="border-b border-slate-100"><td class="px-3 py-2">${escapeHtml(d.experimentId)}</td><td class="px-3 py-2 font-medium">${d.score}/${d.maxScore}</td><td class="px-3 py-2">${d.percentage?.toFixed(0) || 0}%</td><td class="px-3 py-2 text-slate-500">${formatTime(d.submittedAt)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+            `;
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function showCreateExperimentModal() {
+            document.getElementById('modal-content').innerHTML = `
+                <h3 class="text-xl font-bold mb-4">新增实验课程</h3>
+                <div class="space-y-4">
+                    <div><label class="text-sm font-medium text-slate-700">实验名称</label><input id="new-exp-name" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></div>
+                    <div><label class="text-sm font-medium text-slate-700">实验描述</label><textarea id="new-exp-desc" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea></div>
+                    <div><label class="text-sm font-medium text-slate-700">分类</label><input id="new-exp-cat" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></div>
+                    <div><label class="text-sm font-medium text-slate-700">难度</label><input id="new-exp-diff" type="number" min="1" max="3" value="2" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></div>
+                    <button onclick="createExperiment()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg transition-colors">创建</button>
+                </div>
+            `;
+            document.getElementById('modal-overlay').classList.remove('hidden');
+        }
+
+        async function createExperiment() {
+            const name = document.getElementById('new-exp-name').value.trim();
+            const desc = document.getElementById('new-exp-desc').value.trim();
+            const cat = document.getElementById('new-exp-cat').value.trim();
+            const diff = parseInt(document.getElementById('new-exp-diff').value) || 2;
+            if (!name) { alert('请输入实验名称'); return; }
+            await fetch('/api/experiments/full', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description: desc, category: cat, difficulty: diff, estimatedMinutes: 30, totalSteps: 5 }) });
+            closeModal();
+            state.data = await fetchRealtime();
+            renderTab('experiments');
+        }
+
+        function showCreateStudentModal() {
+            document.getElementById('modal-content').innerHTML = `
+                <h3 class="text-xl font-bold mb-4">注册学生</h3>
+                <div class="space-y-4">
+                    <div><label class="text-sm font-medium text-slate-700">姓名</label><input id="new-stu-name" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="学生姓名"></div>
+                    <div><label class="text-sm font-medium text-slate-700">班级</label><input id="new-stu-class" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="如：高三(1)班"></div>
+                    <div><label class="text-sm font-medium text-slate-700">学号</label><input id="new-stu-num" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="如：2024001"></div>
+                    <button onclick="createStudent()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg transition-colors">注册</button>
+                </div>
+            `;
+            document.getElementById('modal-overlay').classList.remove('hidden');
+        }
+
+        async function createStudent() {
+            const name = document.getElementById('new-stu-name').value.trim();
+            const className = document.getElementById('new-stu-class').value.trim();
+            const studentNumber = document.getElementById('new-stu-num').value.trim();
+            if (!name || !studentNumber) { alert('姓名和学号不能为空'); return; }
+            await fetch('/api/students/full', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, className, studentNumber }) });
+            closeModal();
+            state.data = await fetchRealtime();
+            renderTab('students');
+        }
+
+        function filterLogs() {
+            state.logFilter = document.getElementById('log-search').value.trim().toLowerCase();
+            if (state.data) renderLogs(state.data);
+        }
+
+        function closeModal() {
+            document.getElementById('modal-overlay').classList.add('hidden');
+        }
+
+        updateClock();
+        setInterval(updateClock, 1000);
+        setInterval(pollRealtime, 3000);
+
+        (async function init() {
+            connectRealtimeStream();
+            state.data = await fetchRealtime();
+            showTab('dashboard');
+        })();
+
+    </script>
+</body>
+</html>

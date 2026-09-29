@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 77f31fac47606277419eaa136885aeba, type: 3}
+  m_Name: exp_sodium_water
+  m_EditorClassIdentifier: 
+  experimentId: exp_sodium_water
+  displayName: "\u94A0\u4E0E\u6C34\u5DE5\u4F4D"
+  stationRootPrefab: {fileID: 8984611163970916929, guid: 9f2dc9b92aec4611c8678b8f2527898e, type: 3}
+  items: []
+  stationLocalPosition: {x: 1.2, y: 0, z: 0.8}
+  stationLocalEuler: {x: 0, y: 0, z: 0}

@@ -1,0 +1,84 @@
+﻿# Unity
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+.vs/
+.consulo/
+*.csproj
+*.sln
+*.unityproj
+*.booproj
+*.pidb
+*.pdb
+*.mdb
+*.apk
+*.aab
+*.exe
+*.dll
+*.suo
+
+# IDE
+.idea/
+*.swp
+*.swo
+*~
+
+# Backend
+chemvr-springboot/target/
+*.class
+*.jar
+*.war
+
+# Vosk models (large binary files)
+*/*/vosk-model/
+vosk-cn-model/
+chemvr-springboot/vosk-model/
+chemvr-springboot/vosk-cn-model/
+*.mdl
+*.fst
+!vosk-model/README
+chemvr-springboot/models/
+chemvr-springboot/vm/
+
+# Unity 备份与临时文件
+*.bak
+*.unity.bak
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Codely / 工具目录（非项目代码）
+.codely-cli/
+.codely.packages/
+.superpowers/
+
+# Python 后端（backend/）
+backend/.venv/
+backend/**/__pycache__/
+backend/.env
+backend/data/
+backend/models/
+*.pyc
+*.pyo
+
+# 运行时日志
+*.log
+backend-runtime*.err.log
+backend-runtime.log
+
+# 中间产物与备份（交付物保留）
+outputs/**/*.inspect.ndjson
+outputs/**/ppt_build*/
+outputs/meta-backup*/
+help_render.txt
+render_type.txt
+
+# 工具误创建的乱码目录（勿提交）
+/C/
+/CUsers*/

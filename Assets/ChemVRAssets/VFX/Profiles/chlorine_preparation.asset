@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 06e8609e63339e465dea046f54971d6f, type: 3}
+  m_Name: chlorine_preparation
+  m_EditorClassIdentifier: 
+  reactionId: chlorine_preparation
+  title: chlorine_preparation
+  chartProfile: gas_flow
+  vfxPrefab: {fileID: 2793583014380360595, guid: 41cda5d79fba73828784a64377dd003d, type: 3}
+  duration: -1
+  primaryColor: {r: 0.8, g: 1, b: 0.2, a: 1}
+  secondaryColor: {r: 0.87, g: 1, b: 0.48, a: 1}
+  heatIntensity: 0
+  sfx: 9
+  hapticPattern: light
+  lightFlash: 0

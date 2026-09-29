@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChemVR 教师数据看板</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">⚗️</span>
+      <div>
+        <h1>ChemVR 化学虚拟实验室</h1>
+        <p>教师数据看板 · 操作 / 安全 / 问答 / 成绩</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="asrBadge" class="badge badge-muted">语音引擎：检测中…</span>
+      <button id="refreshBtn" class="btn">刷新数据</button>
+    </div>
+  </header>
+
+  <section class="filters">
+    <label>学生
+      <select id="studentSel"><option value="">全部学生</option></select>
+    </label>
+    <label>实验运行
+      <select id="runSel"><option value="">全部运行</option></select>
+    </label>
+    <span id="runMeta" class="run-meta"></span>
+  </section>
+
+  <section class="stats">
+    <div class="stat-card"><span class="stat-num" id="statOps">0</span><span class="stat-label">操作记录</span></div>
+    <div class="stat-card stat-danger"><span class="stat-num" id="statDanger">0</span><span class="stat-label">危险事件</span></div>
+    <div class="stat-card"><span class="stat-num" id="statQa">0</span><span class="stat-label">问答次数</span></div>
+    <div class="stat-card stat-score"><span class="stat-num" id="statScore">—</span><span class="stat-label">最终成绩</span></div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="operations">操作记录</button>
+    <button class="tab" data-tab="danger">安全事件</button>
+    <button class="tab" data-tab="qa">问答记录</button>
+    <button class="tab" data-tab="score">成绩与进度</button>
+  </nav>
+
+  <section class="panel active" id="tab-operations">
+    <table>
+      <thead><tr><th>#</th><th>时间</th><th>操作</th><th>试剂 A→B</th><th>温度</th><th>体积</th><th>判定</th></tr></thead>
+      <tbody id="opsBody"></tbody>
+    </table>
+  </section>
+
+  <section class="panel" id="tab-danger">
+    <table>
+      <thead><tr><th>#</th><th>时间</th><th>等级</th><th>类型</th><th>提示内容</th><th>学生选择</th></tr></thead>
+      <tbody id="dangerBody"></tbody>
+    </table>
+  </section>
+
+  <section class="panel" id="tab-qa">
+    <table>
+      <thead><tr><th>#</th><th>时间</th><th>问题</th><th>回答</th><th>可靠</th></tr></thead>
+      <tbody id="qaBody"></tbody>
+    </table>
+  </section>
+
+  <section class="panel" id="tab-score">
+    <h3>成绩记录</h3>
+    <table>
+      <thead><tr><th>时间</th><th>得分</th><th>满分</th></tr></thead>
+      <tbody id="scoreBody"></tbody>
+    </table>
+    <h3>实验进度</h3>
+    <table>
+      <thead><tr><th>时间</th><th>步骤</th><th>标题</th><th>进度</th></tr></thead>
+      <tbody id="progressBody"></tbody>
+    </table>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>

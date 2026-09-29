@@ -1,0 +1,73 @@
+{
+  "project": "ChemVR",
+  "policy": "Free commercial-use or clearly licensed assets only",
+  "lastReviewed": "2026-09-18",
+  "sources": [
+    {
+      "name": "Poly Haven materials and HDRIs",
+      "sourceUrl": "https://polyhaven.com/",
+      "author": "Poly Haven contributors",
+      "license": "CC0",
+      "commercialUse": true,
+      "attributionRequired": false,
+      "importPath": "Assets/ChemVRAssets/Laboratory",
+      "experiments": ["all"]
+    },
+    {
+      "name": "Kenney UI and icon references",
+      "sourceUrl": "https://kenney.nl/assets",
+      "author": "Kenney",
+      "license": "CC0",
+      "commercialUse": true,
+      "attributionRequired": false,
+      "importPath": "Assets/ChemVRAssets/UI",
+      "experiments": ["all"]
+    },
+    {
+      "name": "Existing laboratory environment model",
+      "sourceUrl": "local-project-asset",
+      "author": "Project-provided asset",
+      "license": "Project asset; verify before public release",
+      "commercialUse": "verify",
+      "attributionRequired": "verify",
+      "importPath": "Assets/3D Laboratory Environment with Appratus",
+      "experiments": ["all"]
+    },
+    {
+      "name": "Existing Noto Sans SC font",
+      "sourceUrl": "local-project-asset",
+      "author": "Noto Sans SC contributors",
+      "license": "OFL-1.1",
+      "commercialUse": true,
+      "attributionRequired": false,
+      "importPath": "Assets/Codely/Fonts",
+      "experiments": ["all"]
+    },
+    {
+      "name": "Chemistry Set FBX 1K",
+      "sourceUrl": "https://polyhaven.com/a/chemistry_set",
+      "downloadUrl": "https://dl.polyhaven.org/file/ph-assets/Models/fbx/1k/chemistry_set/chemistry_set_1k.fbx",
+      "author": "Jiří Ptáček / Poly Haven",
+      "license": "CC0",
+      "commercialUse": true,
+      "attributionRequired": false,
+      "downloaded": "2026-09-19",
+      "md5": "648a04a1ea0febf2859cddd6cc1b462d",
+      "importPath": "Assets/Resources/ChemVRAssets/ChemistrySet/chemistry_set_1k.fbx",
+      "experiments": ["all"]
+    },
+    {
+      "name": "Long White Tiles PBR 1K",
+      "sourceUrl": "https://polyhaven.com/a/long_white_tiles",
+      "downloadUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/long_white_tiles/long_white_tiles_diff_1k.jpg",
+      "author": "Poly Haven contributors",
+      "license": "CC0",
+      "commercialUse": true,
+      "attributionRequired": false,
+      "downloaded": "2026-09-20",
+      "md5": "49f7e4c3a0afd9a8ca3df5ac75747353",
+      "importPath": "Assets/Resources/ChemVRAssets/LabBench/LongWhiteTiles",
+      "experiments": ["all"]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "tuanjiePath": "D:/tuanjie/2022.3.62t15/Editor/Tuanjie.exe",
+  "buildPath": "Builds/Windows/ChemVR.exe",
+  "captureDirectory": "Builds/Windows/CaptureEvidence",
+  "width": 1600,
+  "height": 900,
+  "captureTimeoutSeconds": 60,
+  "buildStrategy": "smart",
+  "openEvidenceAfterCapture": true
+}
