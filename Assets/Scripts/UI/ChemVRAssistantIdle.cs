@@ -1,0 +1,67 @@
+using UnityEngine;
+
+namespace ChemistryLab.UI
+{
+    /// <summary>
+    /// 实验助教待机动画：整体缓慢浮动、头部左右环视、护目镜与胸牌发光脉动、
+    /// 手臂轻微上下摆动（像正在演示实验）。纯视觉组件，缺对象全部安全跳过。
+    /// </summary>
+    public sealed class ChemVRAssistantIdle : MonoBehaviour
+    {
+        private Transform _head;
+        private Transform _leftArm;
+        private Transform _rightArm;
+        private Renderer[] _glowRenderers;
+        private float _phase;
+
+        private void Start()
+        {
+            _head = transform.Find("Head");
+            _leftArm = transform.Find("Left Arm");
+            _rightArm = transform.Find("Right Arm");
+            if (_head == null || _leftArm == null || _rightArm == null)
+            {
+                _head = _leftArm = _rightArm = null;
+            }
+            _glowRenderers = GetComponentsInChildren<Renderer>(true);
+        }
+
+        private void Update()
+        {
+            _phase += Time.unscaledDeltaTime * 1.2f;
+
+            // 整体浮动
+            Vector3 pos = transform.position;
+            pos.y += Mathf.Sin(_phase * 0.9f) * 0.006f;
+            transform.position = pos;
+
+            // 头部环视
+            if (_head != null)
+            {
+                _head.localRotation = Quaternion.Euler(4f + 2f * Mathf.Sin(_phase * 0.6f),
+                    Mathf.Sin(_phase * 0.45f) * 16f, 0f);
+            }
+
+            // 手臂演示摆动
+            if (_leftArm != null)
+            {
+                _leftArm.localRotation = Quaternion.Euler(18f + 7f * Mathf.Sin(_phase), 0f, 14f);
+            }
+            if (_rightArm != null)
+            {
+                _rightArm.localRotation = Quaternion.Euler(24f + 8f * Mathf.Sin(_phase + 1.6f), 0f, -16f);
+            }
+
+            // 发光脉动（护目镜/胸牌/徽章）
+            float pulse = 1.35f + 0.35f * Mathf.Sin(_phase * 1.6f);
+            foreach (var renderer in _glowRenderers)
+            {
+                if (renderer == null) continue;
+                Material material = renderer.sharedMaterial;
+                if (material == null || !material.HasProperty("_EmissionColor")) continue;
+                Color emission = material.GetColor("_EmissionColor");
+                material.SetColor("_EmissionColor", emission * pulse);
+            }
+        }
+    }
+}
