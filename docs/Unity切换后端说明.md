@@ -23,12 +23,13 @@ Unity 切换配置：`Assets/Resources/AppConfig.asset` → `serverUrl` 字段�
 | 场景 | serverUrl 填什么 | 备注 |
 |---|---|---|
 | Unity 编辑器 + Java 后端（默认） | `http://localhost:8080` | 现有配置 |
-| Unity 编辑器 + Python 后端 | `http://localhost:8081` | 建议 Python 用 8081 与 Java 并存，避免关停 |
-| Quest 真机 + 任一后端 | `http://<电脑局域网IP>:8080` 或 `:8081` | 需同一局域网 + 防火墙放行 |
+| Unity 编辑器 + Python 后端 | `http://localhost:8090` | Python 用 8090 与 Java 并存，避免关停 |
+| Quest 真机 + 任一后端 | `http://<电脑局域网IP>:8080` 或 `:8090` | 需同一局域网 + 防火墙放行 |
 
 > 推荐**双端口并存**方案（答辩时可现场演示切换）：
 > - Java 后端：`scripts/run-backend.ps1`（8080）
-> - Python 后端：改 `backend/.env` 的 `CHEMVR_PORT=8081` 后 `start.bat`（8081）
+> - Python 后端：`backend/.env` 设 `CHEMVR_PORT=8090` 后 `start.bat`（8090）
+> 注意：8081 是本机其他服务（如 Nexus）的常用端口，**不要**把 Python 配到 8081。
 
 ## 3. Python 后端启动与 LLM 配置
 
@@ -37,7 +38,7 @@ Unity 切换配置：`Assets/Resources/AppConfig.asset` → `serverUrl` 字段�
    - DeepSeek：`LLM_API_KEY=sk-...`、`LLM_BASE_URL=https://api.deepseek.com`、`LLM_MODEL=deepseek-chat`
    - 通义千问：`LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1`、`LLM_MODEL=qwen-plus`
    - 本地 Ollama：`LLM_API_KEY=ollama`、`LLM_BASE_URL=http://localhost:11434/v1`、`LLM_MODEL=qwen2.5:7b`
-3. 启动：`backend\start.bat`（或 `.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8081`）。
+3. 启动：`backend\start.bat`（或 `.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8090`）。
 4. 验证：
    - `GET /health` → `llm_enabled: true`
    - `GET /api/vr/system/status` → `qa.engine: "llm"`、`allOffline: false`
