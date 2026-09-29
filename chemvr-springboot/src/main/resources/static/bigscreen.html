@@ -221,6 +221,7 @@
 
   .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 22px 0; letter-spacing: 2px; }
 </style>
+<script src="/auth.js"></script>
 </head>
 <body>
 <div id="stage">
@@ -422,7 +423,7 @@
   function connectStream() {
     if (!window.EventSource) return;
     if (state.source) state.source.close();
-    const s = new EventSource('/api/teacher/realtime/stream');
+    const s = new EventSource('/api/teacher/realtime/stream?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''));
     state.source = s;
     s.onopen = () => setConn(true);
     s.onmessage = () => poll();
@@ -695,6 +696,18 @@
   connectStream();
   poll();
   setInterval(poll, 3000);
+})();
+
+/* 鉴权探测：生产模式未登录跳转登录页；演示模式放行 */
+(function () {
+  var st = document.createElement('style');
+  st.id = 'auth-wait-style';
+  st.textContent = 'body.auth-wait { visibility: hidden; }';
+  document.head.appendChild(st);
+  document.body.classList.add('auth-wait');
+  window.ChemVRAuth.require().finally(function () {
+    document.body.classList.remove('auth-wait');
+  });
 })();
 </script>
 </body>

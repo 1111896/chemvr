@@ -13,8 +13,9 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import database
-from .routers import danger, operations, qa, scores, speech, vision
+from .routers import danger, operations, qa, scores, speech, system, vision
 from .services.asr_engine import asr
+from .services import llm as llm_service
 
 
 @asynccontextmanager
@@ -31,7 +32,7 @@ app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_credentials=False,
     allow_methods=["*"], allow_headers=["*"])
 
-for module in (speech, qa, operations, danger, scores, vision):
+for module in (speech, qa, operations, danger, scores, vision, system):
     app.include_router(module.router)
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -45,4 +46,11 @@ async def root():
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "asr": asr.status, "asr_ready": asr.ready}
+    return {
+        "status": "ok",
+        "asr": asr.status,
+        "asr_ready": asr.ready,
+        "llm_enabled": llm_service.enabled(),
+        "llm_model": config.LLM_MODEL if llm_service.enabled() else "",
+        "llm_base_url": config.LLM_BASE_URL if llm_service.enabled() else "",
+    }

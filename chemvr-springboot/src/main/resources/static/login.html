@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 · ChemVR 智慧化学实验平台</title>
+    <script src="/vendor/tailwindcss.js"></script>
+    <script src="/vendor/lucide.min.js"></script>
+    <script src="/auth.js"></script>
+    <style>
+        body { font-family: Inter, "Microsoft YaHei", "PingFang SC", Arial, sans-serif; }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-900 flex items-center justify-center p-4">
+    <div class="w-full max-w-md">
+        <div class="bg-slate-800/80 backdrop-blur border border-slate-700 rounded-2xl shadow-2xl p-8">
+            <div class="flex items-center gap-3 mb-8">
+                <div class="bg-blue-600 p-3 rounded-xl">
+                    <i data-lucide="flask-conical" class="w-7 h-7 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold text-white tracking-tight">ChemVR</h1>
+                    <p class="text-sm text-slate-400">AI+VR 高危化学实验虚拟仿真平台</p>
+                </div>
+            </div>
+
+            <div id="err-box" class="hidden mb-4 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-4 py-3"></div>
+
+            <form id="login-form" class="space-y-5">
+                <div>
+                    <label for="username" class="block text-sm font-medium text-slate-300 mb-1.5">账号</label>
+                    <input id="username" name="username" type="text" autocomplete="username" required
+                           class="w-full rounded-lg bg-slate-900 border border-slate-600 px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           placeholder="请输入教师账号">
+                </div>
+                <div>
+                    <label for="password" class="block text-sm font-medium text-slate-300 mb-1.5">密码</label>
+                    <input id="password" name="password" type="password" autocomplete="current-password" required
+                           class="w-full rounded-lg bg-slate-900 border border-slate-600 px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           placeholder="请输入密码">
+                </div>
+                <button id="btn-login" type="submit"
+                        class="w-full rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold py-2.5 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:opacity-60">
+                    登 录
+                </button>
+            </form>
+
+            <p class="mt-6 text-center text-xs text-slate-500">
+                默认账号 admin，密码见后端 application.properties（chemvr.security.*）
+            </p>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            var params = new URLSearchParams(location.search);
+            var next = params.get('next') || 'index.html';
+
+            var form = document.getElementById('login-form');
+            var btn = document.getElementById('btn-login');
+            var errBox = document.getElementById('err-box');
+
+            function showError(msg) {
+                errBox.textContent = msg;
+                errBox.classList.remove('hidden');
+            }
+
+            // 已持有 token：先探测是否仍有效，有效则直接进入
+            var token = window.ChemVRAuth.getToken();
+            if (token) {
+                fetch('/api/teacher/auth/status', { cache: 'no-store' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (d && d.authenticated) { location.replace(next); }
+                    })
+                    .catch(function () { /* ignore */ });
+            }
+
+            form.addEventListener('submit', function (ev) {
+                ev.preventDefault();
+                btn.disabled = true;
+                btn.textContent = '登录中…';
+                errBox.classList.add('hidden');
+
+                var payload = {
+                    username: document.getElementById('username').value.trim(),
+                    password: document.getElementById('password').value
+                };
+
+                fetch('/api/teacher/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                })
+                    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+                    .then(function (res) {
+                        if (res.ok && res.data && res.data.token) {
+                            window.ChemVRAuth.setToken(res.data.token);
+                            location.replace(next);
+                        } else {
+                            showError((res.data && res.data.message) || '登录失败，请检查账号密码');
+                        }
+                    })
+                    .catch(function () { showError('无法连接后端服务，请确认服务已启动'); })
+                    .finally(function () {
+                        btn.disabled = false;
+                        btn.textContent = '登 录';
+                    });
+            });
+        })();
+    </script>
+</body>
+</html>

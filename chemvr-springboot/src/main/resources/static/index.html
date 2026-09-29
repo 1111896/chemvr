@@ -7,6 +7,7 @@
     <script src="/vendor/tailwindcss.js"></script>
     <script src="/vendor/lucide.min.js"></script>
     <script src="/vendor/chart.umd.min.js"></script>
+    <script src="/auth.js"></script>
     <style>
         body { font-family: Inter, "Microsoft YaHei", "PingFang SC", Arial, sans-serif; }
         .glass { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
@@ -669,7 +670,7 @@
         function connectRealtimeStream() {
             if (!window.EventSource) return;
             if (state.eventSource) state.eventSource.close();
-            const stream = new EventSource('/api/teacher/realtime/stream');
+            const stream = new EventSource('/api/teacher/realtime/stream?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''));
             state.eventSource = stream;
             stream.onopen = () => setServerConnection(true, '后台实时连接');
             stream.onmessage = () => pollRealtime();
@@ -702,7 +703,7 @@
         }
 
         function exportCsv(type) {
-            window.open('/api/teacher/export/' + type, '_blank');
+            window.open('/api/teacher/export/' + type + '?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''), '_blank');
         }
 
         async function seedDemoData() {
@@ -1289,6 +1290,20 @@
             connectRealtimeStream();
             state.data = await fetchRealtime();
             showTab('dashboard');
+        })();
+
+        // 鉴权探测：生产模式未登录时跳转 login.html；演示模式直接放行
+        (function () {
+            document.body.classList.add('auth-wait');
+            if (!document.getElementById('auth-wait-style')) {
+                var st = document.createElement('style');
+                st.id = 'auth-wait-style';
+                st.textContent = 'body.auth-wait { visibility: hidden; }';
+                document.head.appendChild(st);
+            }
+            window.ChemVRAuth.require().finally(function () {
+                document.body.classList.remove('auth-wait');
+            });
         })();
 
     </script>
