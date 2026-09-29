@@ -59,7 +59,7 @@ Write-Host "Android support: $androidSupportDir"
 Write-Host 'Running Tuanjie batch mode. This can take several minutes.' -ForegroundColor Cyan
 
 $log = Join-Path $env:TEMP 'chemvr-unity-build.log'
-$method = if ($ValidateOnly) { 'ChemistryLab.EditorTools.QuestBuildValidator.RequireValid' } else { 'ChemVRBuildScript.BuildAndroidApk' }
+$method = if ($ValidateOnly) { 'ChemistryLab.EditorTools.QuestBuildValidator.RequireValid' } else { 'ChemistryLab.EditorTools.ChemVRAndroidBuilder.BuildApk' }
 $argLine = "-batchmode -nographics -quit -projectPath `"$projectPath`" -executeMethod $method -logFile `"$log`""
 $process = Start-Process -FilePath $unityPath -ArgumentList $argLine -PassThru -NoNewWindow
 $deadline = (Get-Date).AddMinutes(60)
@@ -85,5 +85,5 @@ if ($failed -or -not $succeeded) {
 if ($ValidateOnly) {
     Write-Host 'Quest 配置校验完成。' -ForegroundColor Green
 } else {
-    Write-Host 'Build completed. Check Builds\Android\ChemVR.apk.' -ForegroundColor Green
+    Write-Host 'Build completed. Check Builds\ChemVR.apk (或 D:\ChemVRBuild\Builds\ChemVR.apk).' -ForegroundColor Green
 }
