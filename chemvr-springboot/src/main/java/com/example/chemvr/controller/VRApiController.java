@@ -13,7 +13,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/vr")
-@CrossOrigin(origins = "*")
 public class VRApiController {
     private final DangerMonitorService monitorService;
     private final ExperimentLogService logService;

@@ -68010,6 +68010,8 @@ MonoBehaviour:
   microphoneIcon: {fileID: 368105513}
   loadingIndicator: {fileID: 21616859}
   statusText: {fileID: 912207265}
+  voiceButtonLabel: {fileID: 0}
+  voicePanelStatus: {fileID: 0}
   config: {fileID: 0}
 --- !u!114 &952104826
 MonoBehaviour:
@@ -68143,6 +68145,9 @@ MonoBehaviour:
   silenceTimeout: 2
   sampleRate: 16000
   voskStreamChunkInterval: 0.2
+  minimumCommandConfidence: 0.55
+  minimumQuestionConfidence: 0.25
+  minimumSpeechDuration: 0.35
   recognizedTextDisplay: {fileID: 921495820}
   statusDisplay: {fileID: 1007367193}
   recordingIndicator: {fileID: 1819106127}
@@ -112294,9 +112299,9 @@ ParticleSystem:
         m_RotationOrder: 4
     y:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 0.06
-      minScalar: 0
+      minScalar: 0.06
       maxCurve:
         serializedVersion: 2
         m_Curve:

@@ -21,7 +21,6 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/teacher")
-@CrossOrigin(origins = "*")
 public class TeacherApiController {
     private final StatisticsService statisticsService;
     private final ExperimentLogService logService;
@@ -31,6 +30,10 @@ public class TeacherApiController {
     private final DemoDataService demoDataService;
     private final ProgressTrackingService progressTrackingService;
     private final com.example.chemvr.service.RealtimeEventService realtimeEventService;
+
+    /** 学生学号脱敏开关（生产环境建议 true；演示/评审默认 false 便于查看完整学号） */
+    @org.springframework.beans.factory.annotation.Value("${chemvr.security.mask-student-ids:false}")
+    private boolean maskStudentIds;
 
     public TeacherApiController(StatisticsService statisticsService, ExperimentLogService logService,
                                 ChemVRService chemVRService, QALogService qaLogService,
@@ -180,7 +183,7 @@ public class TeacherApiController {
             .filter(ExperimentLogEntity::isDanger)
             .toList();
         
-        report.put("studentId", studentId);
+        report.put("studentId", maskStudentIds ? com.example.chemvr.util.MaskUtil.maskId(studentId) : studentId);
         report.put("totalExperiments", scores.size());
         report.put("averageScore", scores.stream().mapToInt(ScoreRecord::getScore).average().orElse(0));
         report.put("totalOperations", logs.size());
