@@ -79444,6 +79444,63 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 43f13c2bdd3f0704583b07aa61489e21, type: 3}
+--- !u!1001 &1058125142
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 3977551119891175770, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_Name
+      value: ChemVR Glassware Dish
+      objectReference: {fileID: 0}
+    - target: {fileID: 6251246772974461893, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.68
+      objectReference: {fileID: 0}
+    - target: {fileID: 6251246772974461893, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.485
+      objectReference: {fileID: 0}
+    - target: {fileID: 6251246772974461893, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 1.6300001
+      objectReference: {fileID: 0}
+    - target: {fileID: 6251246772974461893, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6251246772974461893, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6251246772974461893, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6251246772974461893, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6251246772974461893, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6251246772974461893, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6251246772974461893, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 31fb93a7a5308ca47b32ab7a386f0f95, type: 3}
 --- !u!1 &1066127418
 GameObject:
   m_ObjectHideFlags: 0
@@ -84247,6 +84304,63 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 58d93148047363d45a12c673b277817d, type: 3}
+--- !u!1001 &1200193803
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 404645145077837492, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_Name
+      value: ChemVR Glassware Beaker
+      objectReference: {fileID: 0}
+    - target: {fileID: 4850197042599236828, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.68
+      objectReference: {fileID: 0}
+    - target: {fileID: 4850197042599236828, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.49
+      objectReference: {fileID: 0}
+    - target: {fileID: 4850197042599236828, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 1.6300001
+      objectReference: {fileID: 0}
+    - target: {fileID: 4850197042599236828, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4850197042599236828, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4850197042599236828, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4850197042599236828, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4850197042599236828, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4850197042599236828, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4850197042599236828, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 3c5c0d8ba0bce62418583fce6c419a1f, type: 3}
 --- !u!1 &1204844365
 GameObject:
   m_ObjectHideFlags: 3
@@ -85004,6 +85118,63 @@ Material:
     - _Color: {r: 1, g: 1, b: 1, a: 0.25}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
   m_BuildTextureStacks: []
+--- !u!1001 &1246400327
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2207728390734943289, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.44
+      objectReference: {fileID: 0}
+    - target: {fileID: 2207728390734943289, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.485
+      objectReference: {fileID: 0}
+    - target: {fileID: 2207728390734943289, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 1.6300001
+      objectReference: {fileID: 0}
+    - target: {fileID: 2207728390734943289, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2207728390734943289, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2207728390734943289, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2207728390734943289, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2207728390734943289, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2207728390734943289, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2207728390734943289, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7369048418007170655, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
+      propertyPath: m_Name
+      value: ChemVR Glassware Florence
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 20dd3b7adf59aa6418a5fefecf3c9c25, type: 3}
 --- !u!1 &1255992687
 GameObject:
   m_ObjectHideFlags: 0
@@ -121623,6 +121794,63 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1855650107}
   m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1001 &1856008015
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 6677784108410236826, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.44
+      objectReference: {fileID: 0}
+    - target: {fileID: 6677784108410236826, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.48000002
+      objectReference: {fileID: 0}
+    - target: {fileID: 6677784108410236826, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 1.6300001
+      objectReference: {fileID: 0}
+    - target: {fileID: 6677784108410236826, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6677784108410236826, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6677784108410236826, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6677784108410236826, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6677784108410236826, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6677784108410236826, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6677784108410236826, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8236763505666494862, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
+      propertyPath: m_Name
+      value: ChemVR Glassware Burette
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 9b2dcbd57303da94598eeed4870b0c1e, type: 3}
 --- !u!1 &1858093382
 GameObject:
   m_ObjectHideFlags: 0
@@ -126145,6 +126373,51 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: c46ea31fd4e9353429ec414ebc1dbceb, type: 3}
+--- !u!1 &1962948521
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 7
+  m_Component:
+  - component: {fileID: 1962948523}
+  - component: {fileID: 1962948522}
+  m_Layer: 0
+  m_HasEditorInfo: 1
+  m_Name: ChemVR Atmosphere Hub
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1962948522
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1962948521}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2d3803a4a6e4bc4091defb9ee6b20b1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!4 &1962948523
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1962948521}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.82, z: 1.5500001}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!21 &1965282698
 Material:
   serializedVersion: 8
@@ -153262,3 +153535,8 @@ SceneRoots:
   - {fileID: 379312246}
   - {fileID: 1564983356}
   - {fileID: 2129890055}
+  - {fileID: 1200193803}
+  - {fileID: 1246400327}
+  - {fileID: 1856008015}
+  - {fileID: 1058125142}
+  - {fileID: 1962948523}

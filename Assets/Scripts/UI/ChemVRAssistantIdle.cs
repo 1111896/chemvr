@@ -35,11 +35,24 @@ namespace ChemistryLab.UI
             pos.y += Mathf.Sin(_phase * 0.9f) * 0.006f;
             transform.position = pos;
 
-            // 头部环视
+            // 头部环视 + 看向玩家（平滑、限角）
             if (_head != null)
             {
-                _head.localRotation = Quaternion.Euler(4f + 2f * Mathf.Sin(_phase * 0.6f),
-                    Mathf.Sin(_phase * 0.45f) * 16f, 0f);
+                float lookYaw = Mathf.Sin(_phase * 0.45f) * 16f;
+                Camera cam = Camera.main;
+                if (cam != null)
+                {
+                    Vector3 dir = cam.transform.position - transform.position;
+                    dir.y = 0f;
+                    if (dir.sqrMagnitude > 0.0001f)
+                    {
+                        float worldYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+                        float localYaw = worldYaw - transform.eulerAngles.y;
+                        localYaw = Mathf.Clamp(Mathf.Repeat(localYaw + 180f, 360f) - 180f, -38f, 38f);
+                        lookYaw = Mathf.Lerp(lookYaw, localYaw, 2.5f * Time.unscaledDeltaTime);
+                    }
+                }
+                _head.localRotation = Quaternion.Euler(4f + 2f * Mathf.Sin(_phase * 0.6f), lookYaw, 0f);
             }
 
             // 手臂演示摆动

@@ -58,6 +58,9 @@ namespace ChemistryLab.EditorTools
                 int props = EnsureAssistantAndProps();
                 results.Add(Ok($"实验助教 + 安全器材对象 ×{props}"));
 
+                int hubs = EnsureAtmosphereHub();
+                results.Add(Ok($"反应氛围增强中心 ×{hubs}"));
+
                 EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
@@ -80,17 +83,20 @@ namespace ChemistryLab.EditorTools
                 EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             var results = new List<CheckResult>();
 
-            var ids = new[] { "erlenmeyer_flask", "round_bottom_flask", "test_tube", "separatory_funnel", "graduated_cylinder" };
+            var ids = new[] { "erlenmeyer_flask", "round_bottom_flask", "test_tube", "separatory_funnel", "graduated_cylinder",
+                              "beaker", "burette", "florence_flask", "evaporating_dish" };
             int meshCount = 0, prefabCount = 0;
             foreach (string id in ids)
             {
                 if (AssetDatabase.LoadAssetAtPath<Mesh>(PropsMeshesDir + "/" + id + ".asset") != null) meshCount++;
                 if (AssetDatabase.LoadAssetAtPath<GameObject>(PropsPrefabsDir + "/" + id + ".prefab") != null) prefabCount++;
             }
-            results.Add(new CheckResult("Lathe mesh 资产 ≥5", meshCount >= 5, meshCount.ToString()));
-            results.Add(new CheckResult("器皿 prefab ≥5", prefabCount >= 5, prefabCount.ToString()));
-            results.Add(new CheckResult("器皿场景实例 ≥5", GlasswareInstanceCount() >= 5, GlasswareInstanceCount().ToString()));
+            results.Add(new CheckResult("Lathe mesh 资产 ≥9", meshCount >= 9, meshCount.ToString()));
+            results.Add(new CheckResult("器皿 prefab ≥9", prefabCount >= 9, prefabCount.ToString()));
+            results.Add(new CheckResult("器皿场景实例 ≥9", GlasswareInstanceCount() >= 9, GlasswareInstanceCount().ToString()));
             results.Add(new CheckResult("实验助教存在", GameObject.Find("ChemVR Lab Assistant") != null, ""));
+            results.Add(new CheckResult("反应氛围中心", GameObject.Find("ChemVR Atmosphere Hub") != null &&
+                                          GameObject.Find("ChemVR Atmosphere Hub").GetComponent<ChemVRReactionAtmosphere>() != null, ""));
             results.Add(new CheckResult("助教动画组件", GameObject.Find("ChemVR Lab Assistant") != null &&
                                           GameObject.Find("ChemVR Lab Assistant").GetComponent<ChemVRAssistantIdle>() != null, ""));
             results.Add(new CheckResult("安全器材 ≥2", SafetyPropCount() >= 2, SafetyPropCount().ToString()));
@@ -130,6 +136,10 @@ namespace ChemistryLab.EditorTools
             count += EnsureMesh("test_tube", TestTubeProfile(), 22, true, false);
             count += EnsureMesh("separatory_funnel", SeparatoryFunnelProfile(), 26, true, false);
             count += EnsureMesh("graduated_cylinder", GraduatedCylinderProfile(), 24, true, false);
+            count += EnsureMesh("beaker", BeakerProfile(), 26, true, false);
+            count += EnsureMesh("burette", BuretteProfile(), 22, true, false);
+            count += EnsureMesh("florence_flask", FlorenceProfile(), 26, true, false);
+            count += EnsureMesh("evaporating_dish", EvaporatingDishProfile(), 26, true, false);
             return count;
         }
 
@@ -248,6 +258,32 @@ namespace ChemistryLab.EditorTools
             new Vector2(0.345f, 1f)
         };
 
+        static Vector2[] BeakerProfile() => new[]
+        {
+            new Vector2(0.30f, 0f), new Vector2(0.35f, 0.02f), new Vector2(0.35f, 0.90f),
+            new Vector2(0.33f, 0.94f), new Vector2(0.38f, 0.99f), new Vector2(0.38f, 1f)
+        };
+
+        static Vector2[] BuretteProfile() => new[]
+        {
+            new Vector2(0f, 0f), new Vector2(0.055f, 0.02f), new Vector2(0.075f, 0.08f),
+            new Vector2(0.075f, 0.30f), new Vector2(0.07f, 0.86f), new Vector2(0.065f, 0.92f),
+            new Vector2(0.07f, 0.95f)
+        };
+
+        static Vector2[] FlorenceProfile() => new[]
+        {
+            new Vector2(0.26f, 0f), new Vector2(0.33f, 0.05f), new Vector2(0.36f, 0.18f),
+            new Vector2(0.35f, 0.32f), new Vector2(0.26f, 0.40f), new Vector2(0.15f, 0.44f),
+            new Vector2(0.105f, 0.47f), new Vector2(0.095f, 0.66f), new Vector2(0.10f, 0.70f)
+        };
+
+        static Vector2[] EvaporatingDishProfile() => new[]
+        {
+            new Vector2(0.10f, 0f), new Vector2(0.24f, 0.03f), new Vector2(0.36f, 0.11f),
+            new Vector2(0.41f, 0.20f), new Vector2(0.44f, 0.22f), new Vector2(0.44f, 0.24f)
+        };
+
         // ---------------- ② 器皿 prefab ----------------
 
         static int EnsureGlasswarePrefabs()
@@ -261,6 +297,10 @@ namespace ChemistryLab.EditorTools
             count += EnsureGlasswarePrefab("test_tube", glass, new Vector3(0.17f, 0.17f, 0.17f));
             count += EnsureGlasswarePrefab("separatory_funnel", glass, new Vector3(0.20f, 0.20f, 0.20f));
             count += EnsureGlasswarePrefab("graduated_cylinder", glass, new Vector3(0.22f, 0.22f, 0.22f));
+            count += EnsureGlasswarePrefab("beaker", glass, new Vector3(0.26f, 0.26f, 0.26f));
+            count += EnsureGlasswarePrefab("burette", glass, new Vector3(0.14f, 0.14f, 0.14f));
+            count += EnsureGlasswarePrefab("florence_flask", glass, new Vector3(0.22f, 0.22f, 0.22f));
+            count += EnsureGlasswarePrefab("evaporating_dish", glass, new Vector3(0.24f, 0.24f, 0.24f));
             return count;
         }
 
@@ -297,7 +337,11 @@ namespace ChemistryLab.EditorTools
                 new { id = "test_tube", name = "ChemVR Glassware Test Tube", pos = center + new Vector3(-0.42f, 0.085f, -0.05f) },
                 new { id = "round_bottom_flask", name = "ChemVR Glassware Round Flask", pos = center + new Vector3(0.42f, 0.09f, -0.05f) },
                 new { id = "separatory_funnel", name = "ChemVR Glassware Funnel", pos = center + new Vector3(0.62f, 0.10f, -0.05f) },
-                new { id = "graduated_cylinder", name = "ChemVR Glassware Cylinder", pos = center + new Vector3(0.78f, 0.085f, -0.05f) }
+                new { id = "graduated_cylinder", name = "ChemVR Glassware Cylinder", pos = center + new Vector3(0.78f, 0.085f, -0.05f) },
+                new { id = "beaker", name = "ChemVR Glassware Beaker", pos = center + new Vector3(-0.68f, 0.09f, 0.18f) },
+                new { id = "florence_flask", name = "ChemVR Glassware Florence", pos = center + new Vector3(-0.44f, 0.085f, 0.18f) },
+                new { id = "burette", name = "ChemVR Glassware Burette", pos = center + new Vector3(0.44f, 0.08f, 0.18f) },
+                new { id = "evaporating_dish", name = "ChemVR Glassware Dish", pos = center + new Vector3(0.68f, 0.085f, 0.18f) }
             };
             foreach (var placement in placements)
             {
@@ -370,6 +414,18 @@ namespace ChemistryLab.EditorTools
         {
             GameObject table = GameObject.Find("Runtime Interactive Lab Table");
             return table != null ? table.transform.position : new Vector3(0f, 0.8f, 1.45f);
+        }
+
+        static int EnsureAtmosphereHub()
+        {
+            const string hubName = "ChemVR Atmosphere Hub";
+            if (GameObject.Find(hubName) != null) return 1;
+
+            var hub = new GameObject(hubName);
+            Vector3 center = TableCenter();
+            hub.transform.position = center + new Vector3(0f, 0.42f, 0.10f);
+            hub.AddComponent<ChemVRReactionAtmosphere>();
+            return 1;
         }
 
         static GameObject BuildAssistant()
