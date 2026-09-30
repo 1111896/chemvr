@@ -12,9 +12,9 @@ def _get(key: str, default: str = "") -> str:
     return os.environ.get(key, default)
 
 
-# 服务监听
+# 服务监听（Python AI 服务固定 8090；Java 业务服务占 8080，避免端口冲突）
 HOST = _get("CHEMVR_HOST", "0.0.0.0")
-PORT = int(_get("CHEMVR_PORT", "8080"))
+PORT = int(_get("CHEMVR_PORT", "8090"))
 
 # 数据库
 DB_PATH = str(BASE_DIR / "data" / "chemvr.db")

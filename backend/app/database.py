@@ -73,14 +73,19 @@ def now_str() -> str:
 
 def init_db() -> None:
     Path(config.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(config.DB_PATH)) as conn:
+    with closing(sqlite3.connect(config.DB_PATH, timeout=10)) as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=10000")
         conn.executescript(_SCHEMA)
         conn.commit()
 
 
 def _connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(config.DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=10000")  # 并发写等待 10s，避免 database is locked
+    conn.execute("PRAGMA journal_mode=WAL")    # WAL：读写不互斥，多客户端可并发
+    conn.execute("PRAGMA synchronous=NORMAL")  # WAL 下 NORMAL 足够安全且更快
     return conn
 
 
