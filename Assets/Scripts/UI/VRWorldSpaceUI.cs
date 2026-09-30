@@ -1,5 +1,7 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR;
 using TMPro;
 using UnityEngine.UI;
 using ChemistryLab.Core;
@@ -110,6 +112,14 @@ namespace ChemistryLab.UI
 
         private void Start()
         {
+            if (!IsXRDisplayActive())
+            {
+                if (mainCanvas != null) mainCanvas.gameObject.SetActive(false);
+                else if (mainPanel != null) mainPanel.SetActive(false);
+                enabled = false;
+                return;
+            }
+
             SetupCanvas();
             HideWarning();
             HideInfo();
@@ -131,6 +141,16 @@ namespace ChemistryLab.UI
                 _nextLiquidRefresh = Time.unscaledTime + 0.5f;
                 RefreshLiquidTelemetry();
             }
+        }
+
+        private static bool IsXRDisplayActive()
+        {
+            if (!XRSettings.isDeviceActive) return false;
+            var displays = new List<XRDisplaySubsystem>();
+            SubsystemManager.GetSubsystems(displays);
+            for (int i = 0; i < displays.Count; i++)
+                if (displays[i] != null && displays[i].running) return true;
+            return false;
         }
 
         private void FollowActiveCamera()

@@ -22,15 +22,22 @@ def evaluate(operation: str, liquid_a: str, liquid_b: str,
     b = liquid_b or ""
     blob = f"{op} {a} {b}"
 
+    # 液体识别（同时支持中文名称与英文枚举，枚举可能是驼峰/下划线，统一小写包含匹配）
+    al, bl, opl = a.lower(), b.lower(), op.lower()
+    water_a = ("水" in a) or ("water" in al)
+    water_b = ("水" in b) or ("water" in bl)
+    conc_acid_a = ("浓硫酸" in a) or ("sulfuric" in al and "concentrated" in al)
+    conc_acid_b = ("浓硫酸" in b) or ("sulfuric" in bl and "concentrated" in bl)
+
     # 1) 极度危险：把水倒入浓硫酸（正确做法是酸入水）
-    if _has(a, "水") and _has(b, "浓硫酸"):
+    if (water_a and conc_acid_b) or ("水" in op and "浓硫酸" in op and "倒入" in op):
         return DangerVerdict(
             True, 4, "chemical_reaction",
             "极度危险！严禁将水倒入浓硫酸。水密度小会浮在酸面，溶解放热使水暴沸，"
             "导致酸液飞溅灼伤。应将浓硫酸沿烧杯壁缓慢倒入水中，并不断搅拌。")
 
     # 2) 正确稀释方向：仅给安全提示，不判危险
-    if _has(a, "浓硫酸") and _has(b, "水"):
+    if conc_acid_a and water_b:
         return DangerVerdict(False, 1, "chemical_reaction",
                              "请沿烧杯壁缓慢倒入并持续搅拌散热。")
 

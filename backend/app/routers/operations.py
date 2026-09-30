@@ -5,7 +5,7 @@ from fastapi import APIRouter
 
 from .. import config, database
 from ..schemas import OperationPayload
-from ..services import danger_rules, llm
+from ..services import danger_rules, llm, java_forward
 
 router = APIRouter(prefix="/api/vr", tags=["operations"])
 
@@ -44,6 +44,17 @@ async def upload_operation(req: OperationPayload):
         liquid_b=req.liquidB, temperature=req.temperature, volume=req.volume,
         is_danger=1 if verdict.danger else 0, danger_level=verdict.level,
         feedback=verdict.feedback)
+
+    # 回写 Java 主库（驼峰体透传 + Python 判定结果），教师看板统一可见
+    java_forward.forward("/api/vr/uploadOperation", {
+        "runId": req.runId, "studentId": req.studentId,
+        "experimentId": req.experimentId, "operation": req.operation,
+        "operationType": req.operationType, "liquidA": req.liquidA,
+        "liquidB": req.liquidB, "temperature": req.temperature,
+        "volume": req.volume, "dangerLevel": verdict.level,
+        "dangerType": verdict.danger_type, "feedback": verdict.feedback,
+        "isDanger": verdict.danger,
+    })
 
     if verdict.danger:
         database.insert(

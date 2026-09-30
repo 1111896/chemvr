@@ -3,7 +3,7 @@ from fastapi import APIRouter
 
 from .. import database
 from ..schemas import QARequest
-from ..services import llm
+from ..services import llm, java_forward
 
 router = APIRouter(prefix="/api/vr", tags=["qa"])
 
@@ -57,6 +57,13 @@ async def qa(req: QARequest):
         "qa_records", run_id=req.runId, student_id=req.studentId,
         experiment_id=req.experimentId, question=req.question, answer=answer,
         accurate=1 if accurate else 0, related_topic="", recommend_link="")
+
+    # 回写 Java 主库，教师看板统一可见
+    java_forward.forward("/api/vr/qa", {
+        "runId": req.runId, "studentId": req.studentId,
+        "experimentId": req.experimentId, "question": req.question,
+        "context": req.context, "source": "text",
+    })
 
     return {"answer": answer, "accurate": accurate,
             "recommendLink": "", "relatedTopic": ""}

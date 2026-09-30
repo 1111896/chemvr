@@ -2,6 +2,7 @@
 from fastapi import APIRouter
 
 from .. import database
+from ..services import java_forward
 
 router = APIRouter(prefix="/api/vr/danger", tags=["danger"])
 
@@ -21,6 +22,7 @@ async def intercept(body: dict):
         "danger_events", run_id=run_id, student_id=student_id,
         experiment_id=experiment_id, danger_type=danger_type, level=level,
         message=message, choice="")
+    java_forward.forward("/api/vr/danger/intercept", dict(body))
     return {"status": "INTERCEPTED", "feedback": message,
             "requiresConfirmation": True, "dangerLevel": level}
 
@@ -41,6 +43,7 @@ async def report(body: dict):
         "danger_events", run_id=run_id, student_id=student_id,
         experiment_id=experiment_id, danger_type=danger_type, level=level,
         message=message, choice="proceed" if proceeded else "cancel")
+    java_forward.forward("/api/vr/danger/report", dict(body))
     return {"status": "OK"}
 
 

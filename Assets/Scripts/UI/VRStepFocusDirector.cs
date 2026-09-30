@@ -58,8 +58,24 @@ namespace ChemistryLab.UI
             ServiceLocator.Register(this);
         }
 
+        private static bool IsXRDisplayActive()
+        {
+            if (!XRSettings.isDeviceActive) return false;
+            var displays = new List<XRDisplaySubsystem>();
+            SubsystemManager.GetSubsystems(displays);
+            for (int i = 0; i < displays.Count; i++)
+                if (displays[i] != null && displays[i].running) return true;
+            return false;
+        }
+
         private void Start()
         {
+            if (!IsXRDisplayActive())
+            {
+                enabledForRuntime = false;
+                return;
+            }
+
             _flow = ServiceLocator.Get<ExperimentFlowController>();
             _camera = Camera.main;
             XROrigin origin = _camera != null ? _camera.GetComponentInParent<XROrigin>() : null;

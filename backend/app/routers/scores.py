@@ -3,6 +3,7 @@ from fastapi import APIRouter
 
 from .. import database
 from ..schemas import ProgressPayload, ScorePayload
+from ..services import java_forward
 
 router = APIRouter(prefix="/api/vr", tags=["scores"])
 
@@ -17,6 +18,11 @@ async def submit_score(req: ScorePayload):
         database.execute(
             "UPDATE experiment_runs SET final_score=?, status='finished', ended_at=? "
             "WHERE run_id=?", (req.score, database.now_str(), req.runId))
+    java_forward.forward("/api/vr/submitScore", {
+        "runId": req.runId, "studentId": req.studentId,
+        "experimentId": req.experimentId, "score": req.score,
+        "maxScore": req.maxScore,
+    })
     return {"status": "OK", "score": req.score}
 
 
@@ -27,6 +33,11 @@ async def progress(req: ProgressPayload):
         "progress_records", run_id=req.runId, student_id=req.studentId,
         experiment_id=req.experimentId, step_index=req.stepIndex,
         step_title=req.stepTitle, progress=req.progress)
+    java_forward.forward("/api/vr/progress", {
+        "runId": req.runId, "studentId": req.studentId,
+        "experimentId": req.experimentId, "stepIndex": req.stepIndex,
+        "stepTitle": req.stepTitle, "progress": req.progress,
+    })
     return {"status": "OK"}
 
 

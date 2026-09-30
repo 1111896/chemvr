@@ -44,6 +44,7 @@ namespace ChemistryLab.UI
         private float _grabDistance;
         private Quaternion _grabStartRotation;
         private bool _inputEnabled = true;
+        private bool _cameraMotionLocked;
 
         /// <summary>
         /// 演示模式接管相机：禁用键鼠的移动/旋转/抓取，退出后恢复。
@@ -52,6 +53,11 @@ namespace ChemistryLab.UI
         {
             _inputEnabled = enabled;
             if (!enabled) Drop();
+        }
+
+        public void SetCameraMotionLocked(bool locked)
+        {
+            _cameraMotionLocked = locked;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -117,6 +123,8 @@ namespace ChemistryLab.UI
 
         private void HandleCameraMovement()
         {
+            if (_cameraMotionLocked) return;
+
             Vector3 move = Vector3.zero;
             if (GetKey(KeyCode.W)) move += _camTransform.forward;
             if (GetKey(KeyCode.S)) move -= _camTransform.forward;

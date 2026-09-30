@@ -59,11 +59,19 @@ namespace ChemistryLab.UI
         private bool _qaExpanded;
 
         private Transform _experimentListRoot;
+        private Transform _selectionListRoot;
         private Transform _stepListRoot;
         private Transform _actionPanel;
+        private GameObject _selectionPanel;
+        private Button _backToSelectionButton;
         private readonly List<GameObject> _experimentButtons = new List<GameObject>();
         private readonly List<int> _coreExperimentIndices = new List<int>();
         private readonly List<StepRow> _stepRows = new List<StepRow>();
+        private bool _selectionVisible = true;
+        private Camera _desktopCamera;
+        private Vector3 _menuCameraPosition;
+        private Quaternion _menuCameraRotation;
+        private bool _hasMenuCameraPose;
         private int _builtExperimentCount = -1;
         private int _lastActiveExperimentIndex = -1;
         private int _pendingExperimentIndex = -1;
@@ -105,13 +113,25 @@ namespace ChemistryLab.UI
             }
 
             _flow.InitializeDefaultExperiments();
+            _desktopCamera = Camera.main;
+            if (_desktopCamera != null)
+            {
+                _menuCameraPosition = _desktopCamera.transform.position;
+                _menuCameraRotation = _desktopCamera.transform.rotation;
+                _hasMenuCameraPose = true;
+            }
+            var mouseController = FindObjectOfType<DesktopMouseLabController>();
+            if (mouseController != null) mouseController.SetCameraMotionLocked(true);
+
             EnsureDesktopEventSystem();
             BuildHud();
             SubscribeToFlowEvents();
             SubscribeToDangerEvents();
             SubscribeToQAEvents();
             SubscribeToVoiceEvents();
+            _selectionVisible = _flow.CurrentExperiment == null;
             RefreshAll();
+            ApplyPanelVisibility();
         }
 
         private void OnDestroy()

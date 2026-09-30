@@ -16,6 +16,10 @@ def _get(key: str, default: str = "") -> str:
 HOST = _get("CHEMVR_HOST", "0.0.0.0")
 PORT = int(_get("CHEMVR_PORT", "8090"))
 
+# Java 主业务服务地址：Python 处理完业务事件后，把结果回写 Java 统一落库
+# （教师看板只从 Java 读）。留空则不回写（纯 AI 独立模式）。
+JAVA_FORWARD_URL = _get("JAVA_FORWARD_URL", "http://localhost:8080").rstrip("/")
+
 # 数据库
 DB_PATH = str(BASE_DIR / "data" / "chemvr.db")
 
