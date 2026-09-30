@@ -129,7 +129,7 @@ namespace ChemistryLab.UI
             SubscribeToDangerEvents();
             SubscribeToQAEvents();
             SubscribeToVoiceEvents();
-            _selectionVisible = _flow.CurrentExperiment == null;
+            _selectionVisible = !_flow.IsExperimentActive;
             RefreshAll();
             ApplyPanelVisibility();
         }
@@ -184,15 +184,19 @@ namespace ChemistryLab.UI
         private void ApplyPanelVisibility()
         {
             bool panelsVisible = !_panelsCollapsedByUser && !_showcaseCaptureMode;
+            bool showExperimentHud = panelsVisible && !_selectionVisible;
 
-            if (_mainPanel != null) _mainPanel.SetActive(panelsVisible);
+            if (_mainPanel != null) _mainPanel.SetActive(showExperimentHud);
+            if (_selectionPanel != null) _selectionPanel.SetActive(panelsVisible && _selectionVisible);
             if (_rootBackdrop != null)
             {
                 Color backdrop = _rootBackdrop.color;
-                backdrop.a = panelsVisible ? _rootBackdropColor.a : 0f;
+                backdrop.a = showExperimentHud ? _rootBackdropColor.a : 0f;
                 _rootBackdrop.color = backdrop;
             }
-            if (_collapseButton != null) _collapseButton.SetActive(panelsVisible);
+            if (_collapseButton != null) _collapseButton.SetActive(showExperimentHud);
+            if (_backToSelectionButton != null)
+                _backToSelectionButton.gameObject.SetActive(showExperimentHud && (_flow == null || !_flow.IsExperimentActive));
             // After a manual collapse the corner button is the only way back,
             // so it stays available outside showcase capture mode.
             if (_expandButton != null) _expandButton.SetActive(_panelsCollapsedByUser && !_showcaseCaptureMode);
@@ -312,7 +316,14 @@ namespace ChemistryLab.UI
                 _qaAnswerText.text = "语音识别：" + result.text;
         }
 
-        private void HandleExperimentStarted(string experimentId) { RefreshAll(); }
+        private void HandleExperimentStarted(string experimentId)
+        {
+            _selectionVisible = false;
+            _panelsCollapsedByUser = false;
+            SnapToStation(experimentId);
+            ApplyPanelVisibility();
+            RefreshAll();
+        }
 
         private void HandleStepStarted(int stepIndex)
         {
@@ -328,9 +339,11 @@ namespace ChemistryLab.UI
 
         private void HandleExperimentCompleted(string experimentId, float totalScore)
         {
-            SetStatus("\u5b9e\u9a8c\u5b8c\u6210\uff0c\u5f97\u5206" + Mathf.RoundToInt(totalScore).ToString());
+            SetStatus("实验完成，得分" + Mathf.RoundToInt(totalScore).ToString());
             RefreshAll();
+            ApplyPanelVisibility();
         }
+
 
         private void EnsureDesktopEventSystem()
         {
@@ -400,14 +413,70 @@ namespace ChemistryLab.UI
             _rootBackdrop.color = _rootBackdropColor;
             _rootBackdrop.raycastTarget = false;
 
-            // 单一大屏：右侧竖栏（26% 宽），其余 74% 全部让给 3D 场景
+            // One selection page and one focused experiment page share this Canvas.
             _mainPanel = BuildSinglePanel(root).gameObject;
+            if (_experimentListRoot != null) _experimentListRoot.gameObject.SetActive(false);
+            BuildSelectionPanel(root);
             BuildHudToggleControls(root);
             BuildDangerModal(root);
 
             VRUIStyle.ApplyToRoot(_canvasGo.transform);
             TMPFontSafety.ApplyToAllText();
             ApplyShowcaseCaptureMode();
+        }
+
+        private void BuildSelectionPanel(RectTransform root)
+        {
+            _selectionPanel = CreatePanel("ExperimentSelectionPage", root, Vector2.zero, Vector2.one,
+                Vector2.zero, Vector2.zero, new Color(0.015f, 0.035f, 0.065f, 0.97f)).gameObject;
+            _selectionPanel.GetComponent<Image>().raycastTarget = true;
+            CreateText("SelectionTitle", _selectionPanel.transform, "选择本次化学实验", 38,
+                TextAlignmentOptions.Center, Color.white, new Vector2(0.08f, 1f), new Vector2(0.92f, 1f),
+                new Vector2(0f, -44f), new Vector2(0f, -112f));
+            CreateText("SelectionSubtitle", _selectionPanel.transform, "选择后将切换到对应实验台固定视角", 20,
+                TextAlignmentOptions.Center, VRUIStyle.SecondaryText, new Vector2(0.08f, 1f), new Vector2(0.92f, 1f),
+                new Vector2(0f, -110f), new Vector2(0f, -150f));
+
+            ExperimentDefinition[] experiments = _flow != null ? _flow.availableExperiments : null;
+            if (experiments != null)
+            {
+                const int columns = 4;
+                const float cardWidth = 310f;
+                const float cardHeight = 270f;
+                const float gapX = 20f;
+                const float gapY = 18f;
+                float startX = 130f;
+                float startY = -178f;
+                for (int i = 0; i < experiments.Length; i++)
+                {
+                    ExperimentDefinition experiment = experiments[i];
+                    if (experiment == null) continue;
+                    int index = i;
+                    Vector2 position = new Vector2(startX + (i % columns) * (cardWidth + gapX),
+                        startY - (i / columns) * (cardHeight + gapY));
+                    Button card = CreateButton("ExperimentCard_" + i, _selectionPanel.transform,
+                        "", new Vector2(0f, 1f), new Vector2(0f, 1f), position,
+                        new Vector2(cardWidth, cardHeight), () => ChooseExperiment(index));
+                    Image cardImage = card.GetComponent<Image>();
+                    if (cardImage != null) cardImage.color = new Color(0.07f, 0.14f, 0.22f, 0.98f);
+                    TMP_Text label = card.GetComponentInChildren<TMP_Text>();
+                    if (label != null)
+                    {
+                        label.text = experiment.displayName + "\n\n" + experiment.category + " · " + experiment.difficulty +
+                            " · " + experiment.estimatedMinutes + "分钟\n\n" + experiment.description;
+                        label.fontSize = 19f;
+                        label.alignment = TextAlignmentOptions.TopLeft;
+                        label.enableWordWrapping = true;
+                        label.overflowMode = TextOverflowModes.Ellipsis;
+                        label.margin = new Vector4(16f, 16f, 14f, 12f);
+                    }
+                    VRUIStyle.ApplyToButton(card);
+                }
+            }
+
+            CreateText("SelectionHint", _selectionPanel.transform, "选中实验后，可点击桌边导师开始或选择逐步带做", 17,
+                TextAlignmentOptions.Center, VRUIStyle.MutedText, new Vector2(0.05f, 0f), new Vector2(0.95f, 0f),
+                new Vector2(0f, 28f), new Vector2(0f, 62f));
         }
 
         private RectTransform BuildSinglePanel(RectTransform root)
@@ -594,7 +663,12 @@ namespace ChemistryLab.UI
 
         private void BuildHudToggleControls(RectTransform root)
         {
-            var collapse = CreateButton("HudCollapseButton", root, "\u6536\u8d77\u9762\u677f",
+            _backToSelectionButton = CreateButton("BackToSelectionButton", root, "实验列表",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -8f), new Vector2(150f, 40f), BackToSelection);
+            VRUIStyle.ApplyToButton(_backToSelectionButton);
+            _backToSelectionButton.gameObject.SetActive(false);
+
+            var collapse = CreateButton("HudCollapseButton", root, "收起面板",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -6f), new Vector2(150f, 36f), CollapsePanels);
             VRUIStyle.ApplyToButton(collapse);
             _collapseButton = collapse.gameObject;
@@ -969,6 +1043,53 @@ namespace ChemistryLab.UI
         #endregion
 
         #region Actions
+
+        private void ChooseExperiment(int index)
+        {
+            if (_flow == null || _flow.availableExperiments == null || index < 0 || index >= _flow.availableExperiments.Length) return;
+            if (_flow.IsExperimentActive) return;
+
+            _pendingExperimentIndex = index;
+            _selectionVisible = false;
+            _panelsCollapsedByUser = false;
+            ExperimentDefinition experiment = _flow.availableExperiments[index];
+            FindObjectOfType<ChemVRExperimentStage>()?.SetSelectedExperiment(experiment.id);
+            SnapToStation(experiment.id);
+            ApplyPanelVisibility();
+            RefreshAll();
+        }
+
+        private void BackToSelection()
+        {
+            if (_flow != null && _flow.IsExperimentActive)
+            {
+                SetStatus("请先完成当前实验，再返回实验列表");
+                return;
+            }
+
+            _pendingExperimentIndex = -1;
+            _selectionVisible = true;
+            FindObjectOfType<ChemVRExperimentStage>()?.SetSelectedExperiment(string.Empty);
+            if (_desktopCamera != null && _hasMenuCameraPose)
+                _desktopCamera.transform.SetPositionAndRotation(_menuCameraPosition, _menuCameraRotation);
+            ApplyPanelVisibility();
+        }
+
+        private void SnapToStation(string experimentId)
+        {
+            if (_desktopCamera == null) _desktopCamera = Camera.main;
+            if (_desktopCamera == null) return;
+            ChemistryLab.Stations.ChemVRStationRef station = ChemistryLab.Stations.ChemVRStationRef.FindStation(experimentId);
+            if (station == null || station.focusPoint == null) return;
+
+            Vector3 focus = station.focusPoint.position;
+            Vector3 forward = station.transform.forward;
+            if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
+            Vector3 cameraPosition = focus + forward.normalized * 2.8f + Vector3.up * 1.25f;
+            _desktopCamera.transform.SetPositionAndRotation(cameraPosition,
+                Quaternion.LookRotation(focus + Vector3.up * 0.12f - cameraPosition, Vector3.up));
+            FindObjectOfType<DesktopMouseLabController>()?.SetCameraMotionLocked(true);
+        }
 
         private void SelectExperiment(int index)
         {

@@ -667,12 +667,49 @@
             }
         }
 
+        function realtimeWsUrl() {
+            const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+            const token = window.ChemVRAuth && window.ChemVRAuth.getToken ? window.ChemVRAuth.getToken() : '';
+            return proto + '://' + location.host + '/ws/realtime?token=' + encodeURIComponent(token || '');
+        }
+
+        let realtimeWs = null, realtimeWsHeartbeat = null, realtimeWsDown = false;
+
+        function connectRealtimeWebSocket() {
+            if (!window.WebSocket) { connectRealtimeStream(); return; }
+            let socket;
+            try { socket = new WebSocket(realtimeWsUrl()); } catch (e) { connectRealtimeStream(); return; }
+            realtimeWs = socket;
+
+            socket.onopen = () => {
+                realtimeWsDown = false;
+                setServerConnection(true, 'WebSocket 实时连接');
+                if (realtimeWsHeartbeat) clearInterval(realtimeWsHeartbeat);
+                realtimeWsHeartbeat = setInterval(() => {
+                    try { if (socket.readyState === WebSocket.OPEN) socket.send('ping'); } catch (e) {}
+                }, 25000);
+            };
+            socket.onmessage = (ev) => {
+                if (ev.data === 'pong') return;
+                pollRealtime();
+            };
+            const fallback = () => {
+                if (realtimeWsDown) return;
+                realtimeWsDown = true;
+                if (realtimeWsHeartbeat) { clearInterval(realtimeWsHeartbeat); realtimeWsHeartbeat = null; }
+                setServerConnection(false, 'WebSocket 断开，降级 SSE');
+                connectRealtimeStream();
+            };
+            socket.onclose = fallback;
+            socket.onerror = () => { try { socket.close(); } catch (e) {} };
+        }
+
         function connectRealtimeStream() {
-            if (!window.EventSource) return;
+            if (!window.EventSource) { setServerConnection(false, '不支持实时流，使用快照轮询'); return; }
             if (state.eventSource) state.eventSource.close();
             const stream = new EventSource('/api/teacher/realtime/stream?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''));
             state.eventSource = stream;
-            stream.onopen = () => setServerConnection(true, '后台实时连接');
+            stream.onopen = () => setServerConnection(true, 'SSE 实时连接');
             stream.onmessage = () => pollRealtime();
             ['VR_PROGRESS', 'VR_OPERATION', 'AI_DANGER_DETECTED', 'AI_DANGER_INTERCEPT', 'AI_DANGER_DECISION', 'AI_QA']
                 .forEach(type => stream.addEventListener(type, event => {
@@ -1284,10 +1321,10 @@
 
         updateClock();
         setInterval(updateClock, 1000);
-        setInterval(pollRealtime, 3000);
+        setInterval(pollRealtime, 12000);
 
         (async function init() {
-            connectRealtimeStream();
+            connectRealtimeWebSocket();
             state.data = await fetchRealtime();
             showTab('dashboard');
         })();

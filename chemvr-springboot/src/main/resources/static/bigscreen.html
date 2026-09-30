@@ -420,12 +420,54 @@
     }
   }
 
+  /* ---------- 实时连接：WebSocket 首选 → SSE → 轮询 ---------- */
+  function wsUrl() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const token = window.ChemVRAuth && window.ChemVRAuth.getToken ? window.ChemVRAuth.getToken() : '';
+    return proto + '://' + location.host + '/ws/realtime?token=' + encodeURIComponent(token || '');
+  }
+
+  let ws = null, wsHeartbeat = null, wsDown = false;
+
+  function connectWebSocket() {
+    if (!window.WebSocket) { connectStream(); return; }
+    let socket;
+    try { socket = new WebSocket(wsUrl()); } catch (e) { connectStream(); return; }
+    ws = socket;
+
+    socket.onopen = () => {
+      wsDown = false;
+      setConn(true, 'WebSocket 实时连接');
+      if (wsHeartbeat) clearInterval(wsHeartbeat);
+      // 应用层心跳：25s 发一次 ping，保活并穿透代理空闲断连
+      wsHeartbeat = setInterval(() => {
+        try { if (socket.readyState === WebSocket.OPEN) socket.send('ping'); } catch (e) {}
+      }, 25000);
+    };
+
+    socket.onmessage = (ev) => {
+      // 服务端广播事件帧（或 pong）；有事件即拉取权威快照
+      if (ev.data === 'pong') return;
+      poll();
+    };
+
+    const fallbackToSse = () => {
+      if (wsDown) return;
+      wsDown = true;
+      if (wsHeartbeat) { clearInterval(wsHeartbeat); wsHeartbeat = null; }
+      setConn(false, 'WebSocket 断开 · 降级 SSE');
+      connectStream();
+    };
+    socket.onclose = fallbackToSse;
+    socket.onerror = () => { try { socket.close(); } catch (e) {} };
+  }
+
   function connectStream() {
-    if (!window.EventSource) return;
+    if (!window.EventSource) { setConn(false, '浏览器不支持实时流 · 轮询兜底'); return; }
     if (state.source) state.source.close();
     const s = new EventSource('/api/teacher/realtime/stream?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''));
     state.source = s;
-    s.onopen = () => setConn(true);
+    s.onopen = () => setConn(true, 'SSE 实时连接');
     s.onmessage = () => poll();
     ['VR_PROGRESS','VR_OPERATION','AI_DANGER_DETECTED','AI_DANGER_INTERCEPT','AI_DANGER_DECISION','AI_QA']
       .forEach(t => s.addEventListener(t, () => poll()));
@@ -693,9 +735,10 @@
   });
 
   /* ---------- 启动 ---------- */
-  connectStream();
+  connectWebSocket();
   poll();
-  setInterval(poll, 3000);
+  /* 保底轮询：推送链路（WS/SSE）全部失效时仍能 12s 内自愈，正常时仅作冗余 */
+  setInterval(poll, 12000);
 })();
 
 /* 鉴权探测：生产模式未登录跳转登录页；演示模式放行 */

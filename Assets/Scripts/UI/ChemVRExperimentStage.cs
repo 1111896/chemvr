@@ -14,6 +14,9 @@ namespace ChemistryLab.UI
     {
         private ExperimentFlowController _flow;
         private bool _subscribed;
+        private bool _hasSelectionOverride;
+        private bool _hasAppliedStage;
+        private string _selectedExperimentId = "";
         private string _appliedExperimentId = "";
 
         // 玻璃器皿关键词分组（ChemVR Glassware * 对象名匹配）
@@ -70,24 +73,40 @@ namespace ChemistryLab.UI
 
         private void HandleExperimentStarted(string experimentId)
         {
+            _hasSelectionOverride = true;
+            _selectedExperimentId = experimentId ?? "";
+            _hasAppliedStage = false;
             ApplyStage();
         }
 
         private void HandleExperimentEnded(string experimentId, float totalScore)
         {
+            _hasAppliedStage = false;
+            ApplyStage();
+        }
+
+        public void SetSelectedExperiment(string experimentId)
+        {
+            _hasSelectionOverride = true;
+            _selectedExperimentId = experimentId ?? "";
+            if (_flow == null) _flow = FindObjectOfType<ExperimentFlowController>();
+            _hasAppliedStage = false;
             ApplyStage();
         }
 
         public void Refresh()
         {
+            _hasAppliedStage = false;
             ApplyStage();
         }
 
         private void ApplyStage()
         {
-            if (_flow == null) return;
-            string id = _flow.CurrentExperiment != null ? _flow.CurrentExperiment.id : "";
-            if (id == _appliedExperimentId) return;
+            if (_flow == null) _flow = FindObjectOfType<ExperimentFlowController>();
+            string id = _hasSelectionOverride ? _selectedExperimentId :
+                (_flow != null && _flow.CurrentExperiment != null ? _flow.CurrentExperiment.id : "");
+            if (_hasAppliedStage && id == _appliedExperimentId) return;
+            _hasAppliedStage = true;
             _appliedExperimentId = id;
 
             StageRules rules = ResolveRules(id);
@@ -107,40 +126,42 @@ namespace ChemistryLab.UI
         private StageRules ResolveRules(string id)
         {
             var rules = new StageRules();
+            ExperimentDefinition definition = null;
+            if (_flow != null && _flow.availableExperiments != null)
+            {
+                foreach (ExperimentDefinition candidate in _flow.availableExperiments)
+                    if (candidate != null && candidate.id == id) { definition = candidate; break; }
+            }
+            if (definition != null && definition.requiredReagents != null)
+                foreach (LiquidType reagent in definition.requiredReagents) rules.keepLiquids.Add(reagent);
+
             switch (id)
             {
                 case "exp_acid_dilution":
-                    rules.keepGlass.Add("Beaker");
-                    rules.keepGlass.Add("Cylinder");
-                    rules.keepLiquids.Add(LiquidType.Water);
-                    rules.keepLiquids.Add(LiquidType.ConcentratedSulfuricAcid);
-                    rules.keepLiquids.Add(LiquidType.SodiumHydroxide);
-                    rules.keepHood = false;
+                    rules.keepGlass.UnionWith(new[] { "Beaker", "Cylinder" });
                     break;
-
+                case "exp_neutralization":
+                    rules.keepGlass.UnionWith(new[] { "Burette", "Erlenmeyer", "Cylinder" });
+                    break;
+                case "exp_precipitation":
+                    rules.keepGlass.UnionWith(new[] { "Test Tube", "Beaker" });
+                    break;
+                case "exp_gas_generation":
+                    rules.keepGlass.UnionWith(new[] { "Round", "Erlenmeyer" });
+                    break;
+                case "exp_catalyst_decomposition":
+                    rules.keepGlass.UnionWith(new[] { "Test Tube", "Cylinder", "Erlenmeyer" });
+                    break;
                 case "exp_chlorine_preparation":
-                    rules.keepGlass.Add("Round");      // 圆底烧瓶（氯气发生）
-                    rules.keepGlass.Add("Erlenmeyer"); // 锥形瓶（尾气吸收）
-                    rules.keepLiquids.Add(LiquidType.HydrochloricAcid);
-                    rules.keepLiquids.Add(LiquidType.PotassiumPermanganate);
-                    rules.keepLiquids.Add(LiquidType.ManganeseDioxide);
-                    rules.keepNameKeywords.Add("kmno4");
-                    rules.keepNameKeywords.Add("高锰");
+                    rules.keepGlass.UnionWith(new[] { "Round", "Erlenmeyer" });
                     rules.keepHood = true;
                     break;
-
                 case "exp_sodium_water":
-                    rules.keepGlass.Add("Beaker");
-                    rules.keepLiquids.Add(LiquidType.Water);
-                    rules.keepNameKeywords.Add("sodium");
-                    rules.keepNameKeywords.Add("na metal");
-                    rules.keepNameKeywords.Add("钠");
-                    rules.keepHood = false;
+                    rules.keepGlass.UnionWith(new[] { "Beaker", "Dish" });
+                    rules.keepNameKeywords.UnionWith(new[] { "sodium", "na metal", "钠" });
                     break;
-
-                default:
-                    // 未选中/未知：全部显示
-                    rules.keepAll = true;
+                case "exp_flame_test":
+                    rules.keepGlass.UnionWith(new[] { "Dish", "Test Tube" });
                     break;
             }
             return rules;
@@ -196,19 +217,13 @@ namespace ChemistryLab.UI
 
         private void ApplyStationStage(string experimentId)
         {
-            // 导师实验站联动：选中实验 → 该站高亮，其它站器材隐藏（导师立绘保留）
-            foreach (ChemistryLab.Stations.ChemVRStationRef station in
-                     UnityEngine.Object.FindObjectsOfType<ChemistryLab.Stations.ChemVRStationRef>(true))
+            foreach (ChemVRStationRef station in UnityEngine.Object.FindObjectsOfType<ChemVRStationRef>(true))
             {
                 if (station == null) continue;
-                bool isCurrent = station.experimentId == experimentId;
+                bool isCurrent = !string.IsNullOrEmpty(experimentId) && station.experimentId == experimentId;
+                if (isCurrent && !station.gameObject.activeSelf) station.gameObject.SetActive(true);
                 station.SetHighlight(isCurrent);
-                foreach (GameObject prop in station.props)
-                {
-                    if (prop == null) continue;
-                    bool keep = string.IsNullOrEmpty(experimentId) || isCurrent;
-                    if (prop.activeSelf != keep) prop.SetActive(keep);
-                }
+                if (!isCurrent && station.gameObject.activeSelf) station.gameObject.SetActive(false);
             }
         }
 

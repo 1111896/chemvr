@@ -1,8 +1,11 @@
 package com.example.chemvr.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -12,18 +15,21 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Small in-process event bus for the teacher console.
+ * In-process realtime event bus for the teacher console, fanning out over two
+ * transports: SSE (existing) and WebSocket (preferred, full-duplex + heartbeat).
  *
  * Unity remains the source of truth and the existing REST endpoints remain
- * usable. SSE only removes the visual delay between an uploaded VR event and
- * the Web evidence panel; clients can fall back to the existing snapshot API.
+ * usable. The push only removes the visual delay between an uploaded VR event
+ * and the Web evidence panel; clients can fall back to the snapshot API.
  */
 @Service
 public class RealtimeEventService {
     private static final long EMITTER_TIMEOUT_MS = 30L * 60L * 1000L;
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final AtomicLong sequence = new AtomicLong();
     private final CopyOnWriteArrayList<SseEmitter> emitters = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<WebSocketSession> wsSessions = new CopyOnWriteArrayList<>();
 
     public SseEmitter subscribe() {
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MS);
@@ -42,6 +48,37 @@ public class RealtimeEventService {
             remove.run();
         }
         return emitter;
+    }
+
+    /* ---------------- WebSocket session registry ---------------- */
+
+    public void registerWebSocket(WebSocketSession session) {
+        wsSessions.add(session);
+        Map<String, Object> hello = new LinkedHashMap<>();
+        hello.put("eventId", sequence.get());
+        hello.put("type", "CONNECTED");
+        hello.put("status", "CONNECTED");
+        hello.put("serverTime", LocalDateTime.now().toString());
+        sendToWebSocket(session, hello);
+    }
+
+    public void unregisterWebSocket(WebSocketSession session) {
+        wsSessions.remove(session);
+    }
+
+    private void sendToWebSocket(WebSocketSession session, Map<String, Object> event) {
+        if (!session.isOpen()) {
+            wsSessions.remove(session);
+            return;
+        }
+        try {
+            // WebSocketSession.send is not guaranteed thread-safe; serialize per session
+            synchronized (session) {
+                session.sendMessage(new TextMessage(MAPPER.writeValueAsString(event)));
+            }
+        } catch (IOException ex) {
+            wsSessions.remove(session);
+        }
     }
 
     public void publish(String type, String studentId, String experimentId, String runId) {
@@ -63,9 +100,17 @@ public class RealtimeEventService {
                 emitters.remove(emitter);
             }
         }
+
+        for (WebSocketSession session : wsSessions) {
+            sendToWebSocket(session, event);
+        }
     }
 
     public int connectedClients() {
-        return emitters.size();
+        return emitters.size() + wsSessions.size();
+    }
+
+    public int webSocketClients() {
+        return wsSessions.size();
     }
 }
