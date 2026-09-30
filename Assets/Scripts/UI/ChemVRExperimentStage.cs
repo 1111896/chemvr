@@ -33,6 +33,7 @@ namespace ChemistryLab.UI
         private static readonly string[] SodiumKeywords = { "sodium", "na metal", "钠" };
 
         private readonly List<GameObject> _managed = new List<GameObject>();
+        private readonly Dictionary<GameObject, bool> _visibilityBeforeStage = new Dictionary<GameObject, bool>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
@@ -106,6 +107,7 @@ namespace ChemistryLab.UI
             string id = _hasSelectionOverride ? _selectedExperimentId :
                 (_flow != null && _flow.CurrentExperiment != null ? _flow.CurrentExperiment.id : "");
             if (_hasAppliedStage && id == _appliedExperimentId) return;
+            if (_hasAppliedStage) RestoreManagedVisibility();
             _hasAppliedStage = true;
             _appliedExperimentId = id;
 
@@ -188,7 +190,7 @@ namespace ChemistryLab.UI
                 {
                     if (go.name.Contains(group)) { keep = rules.keepGlass.Contains(group); break; }
                 }
-                if (go.activeSelf != keep) go.SetActive(keep);
+                SetManagedActive(go, keep);
             }
 
             // 试剂容器（LiquidContainer）

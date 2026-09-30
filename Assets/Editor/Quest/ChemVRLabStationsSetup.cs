@@ -21,7 +21,7 @@ namespace ChemistryLab.EditorTools
         private const string TableDiffuse = "Assets/ChemVRAssets/Textures/LabTable_Diffuse.jpg";
         public const string ScenePath = "Assets/Scenes/ChemVRMain.unity";
 
-        // 站台实验映射：顺序 = 从左到右
+        // 八个实验工位按 4 列 × 2 行布置；每个工位有独立桌面、器材与试剂。
         private static readonly StationSpec[] StationSpecs =
         {
             new StationSpec("Station_AcidDilution", "exp_acid_dilution", "浓硫酸稀释实验",
@@ -44,6 +44,38 @@ namespace ChemistryLab.EditorTools
                     new ReagentSpec(LiquidType.Water, "去离子水 H₂O", new Color(0.55f, 0.80f, 0.95f, 0.45f)),
                     new ReagentSpec(LiquidType.SodiumMetal, "金属钠 Na", new Color(0.75f, 0.78f, 0.82f, 0.95f)),
                 }),
+            new StationSpec("Station_Neutralization", "exp_neutralization", "酸碱中和滴定",
+                new[] { "burette", "erlenmeyer_flask", "graduated_cylinder" },
+                new[] {
+                    new ReagentSpec(LiquidType.HydrochloricAcid, "盐酸 HCl", new Color(0.92f, 0.96f, 0.98f, 0.45f)),
+                    new ReagentSpec(LiquidType.SodiumHydroxide, "氢氧化钠 NaOH", new Color(0.88f, 0.92f, 0.96f, 0.45f)),
+                    new ReagentSpec(LiquidType.Phenolphthalein, "酚酞", new Color(0.96f, 0.45f, 0.68f, 0.65f)),
+                }),
+            new StationSpec("Station_Precipitation", "exp_precipitation", "沉淀反应实验",
+                new[] { "beaker", "test_tube" },
+                new[] {
+                    new ReagentSpec(LiquidType.CopperSulfate, "硫酸铜 CuSO₄", new Color(0.12f, 0.48f, 0.95f, 0.8f)),
+                    new ReagentSpec(LiquidType.SodiumHydroxide, "氢氧化钠 NaOH", new Color(0.9f, 0.94f, 0.98f, 0.45f)),
+                }),
+            new StationSpec("Station_CarbonDioxide", "exp_gas_generation", "二氧化碳制取与检验",
+                new[] { "round_bottom_flask", "erlenmeyer_flask", "separatory_funnel" },
+                new[] {
+                    new ReagentSpec(LiquidType.HydrochloricAcid, "盐酸 HCl", new Color(0.92f, 0.96f, 0.98f, 0.45f)),
+                    new ReagentSpec(LiquidType.SodiumCarbonate, "碳酸钠 Na₂CO₃", new Color(0.93f, 0.94f, 0.9f, 0.8f)),
+                }),
+            new StationSpec("Station_Catalyst", "exp_catalyst_decomposition", "过氧化氢催化分解",
+                new[] { "erlenmeyer_flask", "test_tube", "graduated_cylinder" },
+                new[] {
+                    new ReagentSpec(LiquidType.HydrogenPeroxide, "过氧化氢 H₂O₂", new Color(0.82f, 0.94f, 1f, 0.5f)),
+                    new ReagentSpec(LiquidType.ManganeseDioxide, "二氧化锰 MnO₂", new Color(0.25f, 0.25f, 0.25f, 0.9f)),
+                }),
+            new StationSpec("Station_FlameTest", "exp_flame_test", "焰色反应",
+                new[] { "evaporating_dish", "test_tube", "burette" },
+                new[] {
+                    new ReagentSpec(LiquidType.SodiumChloride, "氯化钠 NaCl", Color.white),
+                    new ReagentSpec(LiquidType.CopperSulfate, "硫酸铜 CuSO₄", new Color(0.12f, 0.48f, 0.95f, 0.8f)),
+                    new ReagentSpec(LiquidType.Ethanol, "乙醇 C₂H₅OH", new Color(0.95f, 0.97f, 1f, 0.35f)),
+                }),
         };
 
         private struct ReagentSpec
@@ -65,7 +97,7 @@ namespace ChemistryLab.EditorTools
             { name = n; experimentId = e; title = t; glassware = g; reagents = r; }
         }
 
-        [MenuItem("Tools/VR化学实验室/搭建3个导师实验站", false, 60)]
+        [MenuItem("Tools/VR化学实验室/搭建8个实验工位", false, 60)]
         public static void ConfigureMenu()
         {
             Configure();
@@ -95,7 +127,7 @@ namespace ChemistryLab.EditorTools
                 EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
-                results.Add(Ok("3 个导师实验站搭建完成（立绘导师由运行时 ChemVRGuideProjector 生成）"));
+                results.Add(Ok("8 个实验工位搭建完成（导师立绘由运行时 ChemVRGuideProjector 生成）"));
             }
             catch (Exception ex)
             {
@@ -173,8 +205,10 @@ namespace ChemistryLab.EditorTools
 
             GameObject station = new GameObject(spec.name);
             station.transform.SetParent(root.transform, false);
-            float x = basePos.x + (index - 1) * 2.6f;
-            float z = basePos.z + 2.5f;
+            int column = index % 4;
+            int row = index / 4;
+            float x = basePos.x + (column - 1.5f) * 2.6f;
+            float z = basePos.z + 2.5f + row * 3.0f;
             station.transform.position = new Vector3(x, 0f, z);
 
             // 平台（圆柱）
@@ -284,6 +318,31 @@ namespace ChemistryLab.EditorTools
 
         private static GameObject CreateReagentBottle(LiquidType type, string label, Color liquidColor)
         {
+            string prefabPath = GetBottlePrefabPath(type);
+            GameObject reagentPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (reagentPrefab != null)
+            {
+                GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(reagentPrefab);
+                instance.name = "Reagent_" + type;
+                LiquidContainer[] containers = instance.GetComponentsInChildren<LiquidContainer>(true);
+                LiquidContainer activeContainer = null;
+                foreach (LiquidContainer container in containers)
+                    if (container != null && container.type != LiquidType.None) { activeContainer = container; break; }
+                if (activeContainer == null && containers.Length > 0) activeContainer = containers[containers.Length - 1];
+                if (activeContainer != null)
+                {
+                    activeContainer.type = type;
+                    activeContainer.volume = Mathf.Max(1f, activeContainer.volume);
+                    activeContainer.liquidColor = liquidColor;
+                    activeContainer.maxVolume = Mathf.Max(activeContainer.maxVolume, 250f);
+                    EditorUtility.SetDirty(activeContainer);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(activeContainer);
+                }
+                TMPro.TextMeshPro[] labels = instance.GetComponentsInChildren<TMPro.TextMeshPro>(true);
+                if (labels.Length > 0) labels[0].text = label;
+                return instance;
+            }
+
             GameObject bottle = new GameObject("Reagent_" + type);
             GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             body.name = "Body";
@@ -338,6 +397,30 @@ namespace ChemistryLab.EditorTools
             collider.size = new Vector3(0.4f, 0.55f, 0.4f);
 
             return bottle;
+        }
+
+        private static string GetBottlePrefabPath(LiquidType type)
+        {
+            string name;
+            switch (type)
+            {
+                case LiquidType.CopperSulfate: name = "Copper Sulfate Bottle"; break;
+                case LiquidType.Ethanol: name = "Ethanol Bottle"; break;
+                case LiquidType.HydrochloricAcid:
+                case LiquidType.ConcentratedSulfuricAcid:
+                case LiquidType.DiluteSulfuricAcid: name = "Hydrochloric Acid Bottle"; break;
+                case LiquidType.HydrogenPeroxide:
+                case LiquidType.Water: name = "Hydrogen Peroxide Bottle"; break;
+                case LiquidType.ManganeseDioxide: name = "Manganese Dioxide Bottle"; break;
+                case LiquidType.Phenolphthalein: name = "Phenolphthalein Bottle"; break;
+                case LiquidType.PotassiumPermanganate: name = "Potassium Permanganate Bottle"; break;
+                case LiquidType.SodiumChloride: name = "Sodium Chloride Bottle"; break;
+                case LiquidType.SodiumCarbonate:
+                case LiquidType.SodiumHydroxide:
+                case LiquidType.SodiumMetal: name = "Sodium Carbonate Bottle"; break;
+                default: name = "Hydrochloric Acid Bottle"; break;
+            }
+            return "Assets/ChemVRAssets/Reagents/" + name + ".prefab";
         }
 
         private static GameObject CreateWorldLabel(string name, string text, float size, Vector3 pos, Quaternion rot)

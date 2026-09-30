@@ -86,3 +86,8 @@ render_type.txt
 # Java H2 本地数据文件（运行时生成，不入库）
 chemvr-springboot/data/
 chemvr-springboot/**/data/
+/data/
+# H2 数据库文件（任意工作目录下产生，均不入库）
+*.mv.db
+*.lock.db
+*.trace.db
