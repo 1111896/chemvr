@@ -92,6 +92,7 @@ namespace ChemistryLab.UI
 
             StageRules rules = ResolveRules(id);
             ApplyRules(rules);
+            ApplyStationStage(id);
         }
 
         private class StageRules
@@ -159,6 +160,7 @@ namespace ChemistryLab.UI
             foreach (GameObject go in all)
             {
                 if (go == null || !go.name.StartsWith("ChemVR Glassware ")) continue;
+                if (IsInStation(go.transform)) continue; // 站台器材由站台联动控制
                 _managed.Add(go);
                 bool keep = false;
                 foreach (string group in GlassGroups)
@@ -173,6 +175,7 @@ namespace ChemistryLab.UI
             foreach (LiquidContainer c in containers)
             {
                 if (c == null || c.gameObject == null) continue;
+                if (IsInStation(c.transform)) continue; // 站台试剂瓶由站台联动控制
                 if (c.gameObject.name.StartsWith("ChemVR Glassware ")) continue; // 器皿由上面统一裁剪
                 _managed.Add(c.gameObject);
                 bool keep = rules.keepLiquids.Contains(c.type) || MatchesKeyword(c.gameObject.name, rules.keepNameKeywords);
@@ -183,10 +186,29 @@ namespace ChemistryLab.UI
             foreach (GameObject go in all)
             {
                 if (go == null || go.name.StartsWith("ChemVR Glassware ")) continue;
+                if (IsInStation(go.transform)) continue;
                 if (go.GetComponent<LiquidContainer>() != null) continue;
                 if (!MatchesKeyword(go.name, HoodKeywords)) continue;
                 _managed.Add(go);
                 if (go.activeSelf != rules.keepHood) go.SetActive(rules.keepHood);
+            }
+        }
+
+        private void ApplyStationStage(string experimentId)
+        {
+            // 导师实验站联动：选中实验 → 该站高亮，其它站器材隐藏（导师立绘保留）
+            foreach (ChemistryLab.Stations.ChemVRStationRef station in
+                     UnityEngine.Object.FindObjectsOfType<ChemistryLab.Stations.ChemVRStationRef>(true))
+            {
+                if (station == null) continue;
+                bool isCurrent = station.experimentId == experimentId;
+                station.SetHighlight(isCurrent);
+                foreach (GameObject prop in station.props)
+                {
+                    if (prop == null) continue;
+                    bool keep = string.IsNullOrEmpty(experimentId) || isCurrent;
+                    if (prop.activeSelf != keep) prop.SetActive(keep);
+                }
             }
         }
 
@@ -197,6 +219,7 @@ namespace ChemistryLab.UI
             foreach (GameObject go in all)
             {
                 if (go == null) continue;
+                if (IsInStation(go.transform)) continue; // 站台由 ApplyStationStage 控制
                 if (go.name.StartsWith("ChemVR Glassware ") ||
                     (go.GetComponent<LiquidContainer>() != null) ||
                     MatchesKeyword(go.name, HoodKeywords))
@@ -204,6 +227,11 @@ namespace ChemistryLab.UI
                     if (!go.activeSelf) go.SetActive(true);
                 }
             }
+        }
+
+        private static bool IsInStation(Transform t)
+        {
+            return t != null && t.GetComponentInParent<ChemistryLab.Stations.ChemVRStationRef>() != null;
         }
 
         private static bool MatchesKeyword(string name, System.Collections.Generic.IEnumerable<string> keywords)

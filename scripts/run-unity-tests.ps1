@@ -50,5 +50,6 @@ Run-Batch "chemvr-valid-shader" "ChemistryLab.EditorTools.ChemVRShaderSetup.Requ
 Run-Batch "chemvr-valid-hands" "ChemistryLab.EditorTools.ChemVRHandsSetup.RequireValid"
 Run-Batch "chemvr-valid-content" "ChemistryLab.EditorTools.ChemVRContentSetup.RequireValid"
 Run-Batch "chemvr-valid-t9" "ChemistryLab.EditorTools.ChemVRContentSetup.RequireT9"
+Run-Batch "chemvr-valid-stations" "ChemistryLab.EditorTools.ChemVRLabStationsSetup.RequireValid"
 
 Write-Host "===== 自动化验证全部通过 ====="

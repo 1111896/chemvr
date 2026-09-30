@@ -179,18 +179,30 @@ namespace ChemistryLab.UI
 
         private void ComputeFixedCamera(out Vector3 pos, out Quaternion rot)
         {
-            // 桌面中心：取所有玻璃器皿的平均位置
-            Vector3 center = Vector3.zero;
-            int n = 0;
-            GameObject[] all = UnityEngine.Object.FindObjectsOfType<GameObject>(true);
-            foreach (GameObject go in all)
+            Vector3 center;
+
+            // 优先：当前实验对应导师实验站
+            string expId = _flow != null && _flow.CurrentExperiment != null ? _flow.CurrentExperiment.id : "";
+            ChemistryLab.Stations.ChemVRStationRef station =
+                ChemistryLab.Stations.ChemVRStationRef.FindStation(expId);
+            if (station != null && station.focusPoint != null)
             {
-                if (go == null || !go.name.StartsWith("ChemVR Glassware ")) continue;
-                center += go.transform.position;
-                n++;
+                center = station.focusPoint.position;
             }
-            if (n == 0) center = new Vector3(0f, 1.0f, 0f);
-            else center /= n;
+            else
+            {
+                // 回退：所有玻璃器皿的平均位置
+                Vector3 sum = Vector3.zero;
+                int n = 0;
+                GameObject[] all = UnityEngine.Object.FindObjectsOfType<GameObject>(true);
+                foreach (GameObject go in all)
+                {
+                    if (go == null || !go.name.StartsWith("ChemVR Glassware ")) continue;
+                    sum += go.transform.position;
+                    n++;
+                }
+                center = n == 0 ? new Vector3(0f, 1.0f, 0f) : sum / n;
+            }
 
             // 机位：从桌面中心向 +Z 退 2.3 米，略高于桌面，俯视全台
             pos = new Vector3(center.x, center.y + 0.45f, center.z + 2.3f);

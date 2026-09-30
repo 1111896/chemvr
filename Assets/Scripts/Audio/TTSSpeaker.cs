@@ -1,0 +1,121 @@
+using System;
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace ChemistryLab.Audio
+{
+    /// <summary>
+    /// 女声 TTS 播放：请求后端 /api/vr/tts/speak（edge-tts 中文女声"晓晓"），
+    /// 返回 mp3 写入临时文件后以 file:// 加载播放。后端不可用时静默降级。
+    /// </summary>
+    public class TTSSpeaker : MonoBehaviour
+    {
+        public static TTSSpeaker Instance { get; private set; }
+
+        [Tooltip("TTS 后端地址（VR 真机请改为电脑局域网 IP）")]
+        public string ttsUrl = "http://localhost:8090/api/vr/tts/speak";
+
+        private AudioSource _source;
+        private int _fileSeq;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void AutoCreate()
+        {
+            if (Instance != null) return;
+            var go = new GameObject("TTSSpeaker");
+            Instance = go.AddComponent<TTSSpeaker>();
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+            _source = gameObject.AddComponent<AudioSource>();
+            _source.playOnAwake = false;
+        }
+
+        public void Speak(string text, Action onDone = null)
+        {
+            if (string.IsNullOrEmpty(text)) { onDone?.Invoke(); return; }
+            StartCoroutine(RequestAndPlay(text, onDone));
+        }
+
+        private IEnumerator RequestAndPlay(string text, Action onDone)
+        {
+            // 1) 请求后端合成
+            string payload = "{\"text\":\"" + EscapeJson(text) + "\",\"rate\":\"+0%\"}";
+            using (UnityWebRequest req = new UnityWebRequest(ttsUrl, "POST"))
+            {
+                req.uploadHandler = new UploadHandlerRaw(System.Text.Encoding.UTF8.GetBytes(payload));
+                req.downloadHandler = new DownloadHandlerBuffer();
+                req.SetRequestHeader("Content-Type", "application/json");
+                req.timeout = 20;
+                yield return req.SendWebRequest();
+
+                if (req.result != UnityWebRequest.Result.Success || req.downloadHandler.data == null ||
+                    req.downloadHandler.data.Length < 512)
+                {
+                    Debug.LogWarning("[TTS] 后端不可用或返回空：" + (req.error ?? "empty"));
+                    onDone?.Invoke();
+                    yield break;
+                }
+
+                // 2) 写临时 mp3
+                string tmpPath = Path.Combine(Path.GetTempPath(), "chemvr_tts_" + (_fileSeq++ % 8) + ".mp3");
+                try
+                {
+                    File.WriteAllBytes(tmpPath, req.downloadHandler.data);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning("[TTS] 写临时文件失败：" + ex.Message);
+                    onDone?.Invoke();
+                    yield break;
+                }
+
+                // 3) file:// 加载 mp3 并播放
+                string fileUrl = "file:///" + tmpPath.Replace('\\', '/');
+                using (UnityWebRequest audioReq = UnityWebRequestMultimedia.GetAudioClip(fileUrl, AudioType.MPEG))
+                {
+                    yield return audioReq.SendWebRequest();
+                    if (audioReq.result != UnityWebRequest.Result.Success)
+                    {
+                        Debug.LogWarning("[TTS] 加载音频失败：" + audioReq.error);
+                        onDone?.Invoke();
+                        yield break;
+                    }
+                    AudioClip clip = DownloadHandlerAudioClip.GetContent(audioReq);
+                    if (clip == null)
+                    {
+                        Debug.LogWarning("[TTS] 音频解码为空");
+                        onDone?.Invoke();
+                        yield break;
+                    }
+                    _source.Stop();
+                    _source.clip = clip;
+                    _source.Play();
+
+                    // 等待播放结束
+                    float remaining = clip.length;
+                    while (remaining > 0f && _source.isPlaying)
+                    {
+                        remaining -= Time.unscaledDeltaTime;
+                        yield return null;
+                    }
+                    onDone?.Invoke();
+                }
+            }
+        }
+
+        private static string EscapeJson(string text)
+        {
+            return text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", " ").Replace("\r", " ");
+        }
+    }
+}
