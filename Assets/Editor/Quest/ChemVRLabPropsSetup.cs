@@ -61,6 +61,9 @@ namespace ChemistryLab.EditorTools
                 int hubs = EnsureAtmosphereHub();
                 results.Add(Ok($"反应氛围增强中心 ×{hubs}"));
 
+                int labels = EnsureTeachingLabels();
+                results.Add(Ok($"教学标识标签 ×{labels}"));
+
                 EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
@@ -97,6 +100,7 @@ namespace ChemistryLab.EditorTools
             results.Add(new CheckResult("实验助教存在", GameObject.Find("ChemVR Lab Assistant") != null, ""));
             results.Add(new CheckResult("反应氛围中心", GameObject.Find("ChemVR Atmosphere Hub") != null &&
                                           GameObject.Find("ChemVR Atmosphere Hub").GetComponent<ChemVRReactionAtmosphere>() != null, ""));
+            results.Add(new CheckResult("教学标识 ≥12", TeachingLabelCount() >= 12, TeachingLabelCount().ToString()));
             results.Add(new CheckResult("助教动画组件", GameObject.Find("ChemVR Lab Assistant") != null &&
                                           GameObject.Find("ChemVR Lab Assistant").GetComponent<ChemVRAssistantIdle>() != null, ""));
             results.Add(new CheckResult("安全器材 ≥2", SafetyPropCount() >= 2, SafetyPropCount().ToString()));
@@ -122,6 +126,23 @@ namespace ChemistryLab.EditorTools
             if (GameObject.Find("ChemVR Fire Extinguisher") != null) count++;
             if (GameObject.Find("ChemVR Eye Wash Station") != null) count++;
             if (GameObject.Find("ChemVR First Aid Kit") != null) count++;
+            return count;
+        }
+
+        static int TeachingLabelCount()
+        {
+            int count = 0;
+            foreach (var go in UnityEngine.Object.FindObjectsOfType<GameObject>(true))
+            {
+                if (go == null) continue;
+                if (go.name.StartsWith("ChemVR Glassware ") && go.transform.Find(go.name + " Label") != null) count++;
+            }
+            string[] safety = { "ChemVR Fire Extinguisher", "ChemVR Eye Wash Station", "ChemVR First Aid Kit" };
+            foreach (string s in safety)
+            {
+                GameObject go = GameObject.Find(s);
+                if (go != null && go.transform.Find(s + " Label") != null) count++;
+            }
             return count;
         }
 
@@ -426,6 +447,67 @@ namespace ChemistryLab.EditorTools
             hub.transform.position = center + new Vector3(0f, 0.42f, 0.10f);
             hub.AddComponent<ChemVRReactionAtmosphere>();
             return 1;
+        }
+
+        // ---------------- ④ 教学标识系统（国赛教学维度：器皿/安全器材 TMP 标签） ----------------
+
+        static int EnsureTeachingLabels()
+        {
+            int count = 0;
+            var glassNames = new Dictionary<string, string>
+            {
+                { "Erlenmeyer", "锥形瓶 Erlenmeyer Flask" },
+                { "Test Tube", "试管 Test Tube" },
+                { "Round Flask", "圆底烧瓶 Round-bottom Flask" },
+                { "Funnel", "分液漏斗 Separatory Funnel" },
+                { "Cylinder", "量筒 Graduated Cylinder" },
+                { "Beaker", "烧杯 Beaker" },
+                { "Burette", "滴定管 Burette" },
+                { "Florence", "平底烧瓶 Florence Flask" },
+                { "Dish", "蒸发皿 Evaporating Dish" }
+            };
+            foreach (var go in UnityEngine.Object.FindObjectsOfType<GameObject>(true))
+            {
+                if (go == null || !go.name.StartsWith("ChemVR Glassware ")) continue;
+                foreach (var kv in glassNames)
+                {
+                    if (!go.name.Contains(kv.Key)) continue;
+                    if (EnsureLabel(go, go.name + " Label", kv.Value, 0.5f * go.transform.localScale.y + 0.07f)) count++;
+                    break;
+                }
+            }
+
+            var safety = new[]
+            {
+                new { Name = "ChemVR Fire Extinguisher", Text = "灭火器 FIRE EXTINGUISHER", Y = 0.55f },
+                new { Name = "ChemVR Eye Wash Station", Text = "洗眼器 EYE WASH STATION", Y = 0.45f },
+                new { Name = "ChemVR First Aid Kit", Text = "急救箱 FIRST AID KIT", Y = 0.40f }
+            };
+            foreach (var s in safety)
+            {
+                GameObject go = GameObject.Find(s.Name);
+                if (go == null) continue;
+                if (EnsureLabel(go, s.Name + " Label", s.Text, s.Y)) count++;
+            }
+            return count;
+        }
+
+        static bool EnsureLabel(GameObject host, string labelName, string text, float localY)
+        {
+            if (host == null) return false;
+            if (host.transform.Find(labelName) != null) return false;
+
+            var go = new GameObject(labelName);
+            go.transform.SetParent(host.transform, false);
+            go.transform.localPosition = new Vector3(0f, localY, 0f);
+            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            var tmp = go.AddComponent<TMPro.TextMeshPro>();
+            tmp.fontSize = 0.034f;
+            tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.color = new Color(0.55f, 0.95f, 1f, 0.82f);
+            tmp.enableWordWrapping = false;
+            tmp.text = text;
+            return true;
         }
 
         static GameObject BuildAssistant()
