@@ -149,10 +149,40 @@ namespace ChemistryLab.EditorTools
                 {
                     Debug.Log("[ChemVR][APK] Android OpenXR loader 已启用。");
                 }
+
+                DisableQuestManifestInjection();
             }
             catch (Exception e)
             {
                 Debug.LogWarning("[ChemVR][APK] XR loader 配置异常（不影响打包）: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// 团结引擎的 Oculus/Meta OpenXR 特性会在生成的 AndroidManifest 注入一个缺
+        /// android:name 的 activity（引擎 bug），导致 manifest merger 失败。构建前
+        /// 禁用这些特性，改由项目自定义 AndroidManifest.xml 显式声明 VR Activity。
+        /// </summary>
+        static void DisableQuestManifestInjection()
+        {
+            try
+            {
+                var openXrSettings = UnityEngine.XR.OpenXR.OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
+                if (openXrSettings == null) return;
+                foreach (var feature in openXrSettings.GetFeatures())
+                {
+                    if (feature == null) continue;
+                    string n = feature.GetType().Name;
+                    if (n.Contains("Oculus") || n.Contains("Meta") || n.Contains("Quest"))
+                    {
+                        feature.enabled = false;
+                        Debug.Log("[ChemVR][APK] 已禁用 OpenXR 特性注入（规避缺 name activity）: " + n);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[ChemVR][APK] 禁用 Quest 特性注入异常（继续构建）: " + e.Message);
             }
         }
     }
