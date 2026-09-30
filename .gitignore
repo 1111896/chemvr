@@ -82,3 +82,7 @@ render_type.txt
 # 工具误创建的乱码目录（勿提交）
 /C/
 /CUsers*/
+
+# Java H2 本地数据文件（运行时生成，不入库）
+chemvr-springboot/data/
+chemvr-springboot/**/data/
