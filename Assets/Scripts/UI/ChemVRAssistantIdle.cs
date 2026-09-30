@@ -55,14 +55,26 @@ namespace ChemistryLab.UI
                 _head.localRotation = Quaternion.Euler(4f + 2f * Mathf.Sin(_phase * 0.6f), lookYaw, 0f);
             }
 
-            // 手臂演示摆动
+            // 手臂演示摆动 + 反应时抬起指向容器
+            var telemetry = ReactionVisualDirector.CurrentTelemetry;
+            bool reacting = telemetry != null &&
+                            string.Equals(telemetry.operation, "reaction", System.StringComparison.OrdinalIgnoreCase) &&
+                            telemetry.reactionProgress < 0.99f;
             if (_leftArm != null)
             {
                 _leftArm.localRotation = Quaternion.Euler(18f + 7f * Mathf.Sin(_phase), 0f, 14f);
             }
             if (_rightArm != null)
             {
-                _rightArm.localRotation = Quaternion.Euler(24f + 8f * Mathf.Sin(_phase + 1.6f), 0f, -16f);
+                if (reacting)
+                {
+                    // 抬起右臂做"请看"演示手势，轻微上下摆动
+                    _rightArm.localRotation = Quaternion.Euler(-58f + 4f * Mathf.Sin(_phase * 2f), 0f, -16f);
+                }
+                else
+                {
+                    _rightArm.localRotation = Quaternion.Euler(24f + 8f * Mathf.Sin(_phase + 1.6f), 0f, -16f);
+                }
             }
 
             // 发光脉动（护目镜/胸牌/徽章）

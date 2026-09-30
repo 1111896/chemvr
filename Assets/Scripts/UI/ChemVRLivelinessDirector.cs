@@ -18,6 +18,8 @@ namespace ChemistryLab.UI
         private static ChemVRLivelinessDirector _instance;
         private readonly List<Light> _breathLights = new List<Light>();
         private readonly List<float> _baseIntensities = new List<float>();
+        private readonly List<Color> _baseColors = new List<Color>();
+        private float _reactionWarmth;
 
         private TextMeshPro _dataText;
         private readonly string[] _dataFacts =
@@ -62,6 +64,8 @@ namespace ChemistryLab.UI
             CreateDataWall();
             AttachLampFlame();
             CreateLightBeams();
+            CreateDustMotes();
+            CreateTitlePlate();
             Debug.Log("[ChemVR][生动] 生动化导演就绪：动态光 " + _breathLights.Count +
                       " 盏、数据墙 " + (_dataText != null) + "、酒精灯火焰 " + (_lampFlame != null));
         }
@@ -70,13 +74,27 @@ namespace ChemistryLab.UI
         {
             float t = Time.unscaledTime;
 
+            // 反应联动：反应中灯光泛暖（模拟反应放热氛围），结束后平滑恢复
+            var telemetry = ReactionVisualDirector.CurrentTelemetry;
+            bool reacting = telemetry != null &&
+                            string.Equals(telemetry.operation, "reaction", System.StringComparison.OrdinalIgnoreCase) &&
+                            telemetry.reactionProgress < 0.99f;
+            _reactionWarmth = reacting
+                ? Mathf.Min(1f, _reactionWarmth + Time.unscaledDeltaTime * 2f)
+                : Mathf.Max(0f, _reactionWarmth - Time.unscaledDeltaTime * 0.6f);
+            Color warm = new Color(1f, 0.55f, 0.28f, 1f);
+
             // ① 呼吸光
             for (int i = 0; i < _breathLights.Count; i++)
             {
                 var light = _breathLights[i];
                 if (light == null) continue;
                 float phase = t * 0.85f + i * 1.9f;
-                light.intensity = _baseIntensities[i] * (1f + 0.16f * Mathf.Sin(phase));
+                light.intensity = _baseIntensities[i] * (1f + 0.16f * Mathf.Sin(phase)) * (1f + 0.35f * _reactionWarmth);
+                if (light.color != _baseColors[i])
+                {
+                    light.color = Color.Lerp(_baseColors[i], warm, _reactionWarmth * 0.7f);
+                }
             }
 
             // ② 数据墙轮播
@@ -115,6 +133,7 @@ namespace ChemistryLab.UI
                 {
                     _breathLights.Add(light);
                     _baseIntensities.Add(light.intensity);
+                    _baseColors.Add(light.color);
                 }
             }
             if (_breathLights.Count < 3)
@@ -127,6 +146,7 @@ namespace ChemistryLab.UI
                     if (_breathLights.Count >= 4) break;
                     _breathLights.Add(light);
                     _baseIntensities.Add(light.intensity);
+                    _baseColors.Add(light.color);
                 }
             }
         }
@@ -329,6 +349,74 @@ namespace ChemistryLab.UI
             colorOverLifetime.color = new ParticleSystem.MinMaxGradient(gradient);
 
             ps.Play(true);
+        }
+
+        // ---------------- ⑤ 光束微尘 ----------------
+
+        private void CreateDustMotes()
+        {
+            if (GameObject.Find("ChemVR Dust Motes") != null) return;
+            GameObject table = GameObject.Find("Runtime Interactive Lab Table");
+            Vector3 center = table != null ? table.transform.position : new Vector3(0f, 0.8f, 1.45f);
+
+            var go = new GameObject("ChemVR Dust Motes");
+            go.transform.position = center + new Vector3(0f, 1.0f, 0.3f);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(4f, 7f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.06f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.02f);
+            main.startColor = new Color(0.85f, 0.95f, 1f, 0.16f);
+            main.maxParticles = 90;
+            main.gravityModifier = 0.01f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            var emission = ps.emission;
+            emission.rateOverTime = new ParticleSystem.MinMaxCurve(6f);
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(3.0f, 1.1f, 2.0f);
+
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = new ParticleSystem.MinMaxCurve(0.35f);
+            noise.frequency = 0.4f;
+            noise.scrollSpeed = 0.5f;
+
+            var colorOverLifetime = ps.colorOverLifetime;
+            colorOverLifetime.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(new Color(0.9f, 0.97f, 1f, 1f), 0f), new GradientColorKey(new Color(0.7f, 0.9f, 1f, 1f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.18f, 0.4f), new GradientAlphaKey(0f, 1f) });
+            colorOverLifetime.color = new ParticleSystem.MinMaxGradient(gradient);
+
+            ps.Play(true);
+        }
+
+        // ---------------- ⑥ 场景标题铭牌 ----------------
+
+        private void CreateTitlePlate()
+        {
+            if (GameObject.Find("ChemVR Title Plate") != null) return;
+            GameObject table = GameObject.Find("Runtime Interactive Lab Table");
+            Vector3 center = table != null ? table.transform.position : new Vector3(0f, 0.8f, 1.45f);
+
+            var go = new GameObject("ChemVR Title Plate");
+            go.transform.position = center + new Vector3(0f, 0.94f, 1.05f);
+            go.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            var tmp = go.AddComponent<TextMeshPro>();
+            tmp.fontSize = 0.14f;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = new Color(0.55f, 0.95f, 1f, 0.9f);
+            tmp.enableWordWrapping = false;
+            tmp.text = "AI+VR 高危化学实验虚拟仿真平台  |  HIGH-RISK CHEMISTRY VR LAB";
         }
 
         private void OnDestroy()
