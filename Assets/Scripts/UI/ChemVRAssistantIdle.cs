@@ -35,14 +35,14 @@ namespace ChemistryLab.UI
             pos.y += Mathf.Sin(_phase * 0.9f) * 0.006f;
             transform.position = pos;
 
-            // 头部环视 + 看向玩家（平滑、限角）
+            // 头部环视 + 看向玩家/反应容器（平滑、限角）
             if (_head != null)
             {
                 float lookYaw = Mathf.Sin(_phase * 0.45f) * 16f;
-                Camera cam = Camera.main;
-                if (cam != null)
+                Vector3 focusPoint = FindFocusPoint();
+                if (focusPoint != Vector3.zero)
                 {
-                    Vector3 dir = cam.transform.position - transform.position;
+                    Vector3 dir = focusPoint - transform.position;
                     dir.y = 0f;
                     if (dir.sqrMagnitude > 0.0001f)
                     {
@@ -75,6 +75,25 @@ namespace ChemistryLab.UI
                 Color emission = material.GetColor("_EmissionColor");
                 material.SetColor("_EmissionColor", emission * pulse);
             }
+        }
+
+        /// <summary>
+        /// 关注点：反应进行中优先看向正在反应的容器，否则看向玩家（找不到则返回零向量）。
+        /// 只读遥测，纯视觉。
+        /// </summary>
+        private static Vector3 FindFocusPoint()
+        {
+            var telemetry = ReactionVisualDirector.CurrentTelemetry;
+            if (telemetry != null &&
+                string.Equals(telemetry.operation, "reaction", System.StringComparison.OrdinalIgnoreCase) &&
+                telemetry.reactionProgress < 0.99f &&
+                !string.IsNullOrEmpty(telemetry.focusedObject))
+            {
+                GameObject container = GameObject.Find(telemetry.focusedObject);
+                if (container != null) return container.transform.position + new Vector3(0f, 0.25f, 0f);
+            }
+            Camera cam = Camera.main;
+            return cam != null ? cam.transform.position : Vector3.zero;
         }
     }
 }
