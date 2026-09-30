@@ -32,7 +32,7 @@ namespace ChemistryLab.UI
         private Transform _camTransform;
         private float _pitch;
         private float _yaw;
-        private bool _showHelp = true;
+        private bool _showHelp = false; // 默认收起操作帮助（F1 呼出），避免遮挡 3D 场景
         private bool _showcaseCaptureMode;
 
         private GameObject _grabbed;
