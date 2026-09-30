@@ -466,7 +466,7 @@ namespace ChemistryLab.UI
         {
             _actionPanel = CreateRect("ActionPanel", panel, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 16f), new Vector2(-14f, 138f));
 
-            // 主操作区：提示 / 开始实验 / 重置实验 / 确认检查 / 自动演示
+            // 两行操作排：第 1 行 提示/开始/重置；第 2 行 确认检查/自动演示（窄面板放得下）
             var hintButton = CreateButton("HintButton", _actionPanel, "提示",
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(76f, 44f), OnHintClicked);
             var startButton = CreateButton("StartButton", _actionPanel, "开始实验",
@@ -474,9 +474,9 @@ namespace ChemistryLab.UI
             var restartButton = CreateButton("RestartButton", _actionPanel, "重置实验",
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(212f, 0f), new Vector2(104f, 44f), OnRestartClicked);
             var inspectButton = CreateButton("InspectButton", _actionPanel, "确认检查",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(326f, 0f), new Vector2(104f, 44f), OnInspectClicked);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, -52f), new Vector2(120f, 44f), OnInspectClicked);
             var demoButton = CreateButton("DemoButton", _actionPanel, "自动演示",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(440f, 0f), new Vector2(116f, 44f), OnDemoClicked);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(130f, -52f), new Vector2(140f, 44f), OnDemoClicked);
 
             _startButtonText = startButton.GetComponentInChildren<TextMeshProUGUI>();
             VRUIStyle.ApplyToButton(hintButton);
@@ -733,7 +733,9 @@ namespace ChemistryLab.UI
                     int index = _coreExperimentIndices[i];
                     ExperimentDefinition experiment = _flow.availableExperiments[index];
                     Button button = CreateButton("ExperimentButton" + i, _experimentListRoot, experiment.displayName,
-                        new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(i * 116f, 0f), new Vector2(108f, 44f), () => SelectExperiment(index));
+                        new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(i * 122f, 0f), new Vector2(118f, 44f), () => SelectExperiment(index));
+                    var label = button.GetComponentInChildren<TMP_Text>();
+                    if (label != null) label.fontSize = 14;
                     VRUIStyle.ApplyToButton(button);
                     _experimentButtons.Add(button.gameObject);
                 }
