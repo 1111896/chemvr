@@ -21,8 +21,7 @@ namespace ChemistryLab.UI
     {
         private ExperimentFlowController _flow;
         private GameObject _canvasGo;
-        private GameObject _leftPanel;
-        private GameObject _rightPanel;
+        private GameObject _mainPanel;
         private Image _rootBackdrop;
         private Color _rootBackdropColor;
         private bool _showcaseCaptureMode;
@@ -33,7 +32,6 @@ namespace ChemistryLab.UI
         private TMP_Text _titleText;
         private TMP_Text _subtitleText;
         private TMP_Text _scoreValueText;
-        private TMP_Text _leftScoreValueText;
         private TMP_Text _progressValueText;
         private TMP_Text _stepNumberText;
         private TMP_Text _stepTitleText;
@@ -56,6 +54,9 @@ namespace ChemistryLab.UI
         private TMP_Text _dangerEquationText;
         private TMP_Text _dangerProceedButtonText;
         private DangerWarningEvent _shownDangerEvent;
+        private GameObject _qaArea;
+        private GameObject _qaToggle;
+        private bool _qaExpanded;
 
         private Transform _experimentListRoot;
         private Transform _stepListRoot;
@@ -70,9 +71,6 @@ namespace ChemistryLab.UI
         private bool _flowEventsSubscribed;
         private string _statusMessage = "";
         private bool _dangerEventsSubscribed;
-        private GameObject _demoToolsPanel;
-        private TMP_Text _demoToolsToggleText;
-        private bool _demoToolsVisible;
 
         private class StepRow
         {
@@ -151,7 +149,7 @@ namespace ChemistryLab.UI
             {
                 // Start may run before the HUD has finished building. In that
                 // case BuildHud calls this method again after creating it.
-                if (_captureStateApplied || (_leftPanel == null && _rightPanel == null && _rootBackdrop == null))
+                if (_captureStateApplied || (_mainPanel == null && _rootBackdrop == null))
                     return;
                 _captureStateApplied = true;
             }
@@ -167,8 +165,7 @@ namespace ChemistryLab.UI
         {
             bool panelsVisible = !_panelsCollapsedByUser && !_showcaseCaptureMode;
 
-            if (_leftPanel != null) _leftPanel.SetActive(panelsVisible);
-            if (_rightPanel != null) _rightPanel.SetActive(panelsVisible);
+            if (_mainPanel != null) _mainPanel.SetActive(panelsVisible);
             if (_rootBackdrop != null)
             {
                 Color backdrop = _rootBackdrop.color;
@@ -383,8 +380,8 @@ namespace ChemistryLab.UI
             _rootBackdrop.color = _rootBackdropColor;
             _rootBackdrop.raycastTarget = false;
 
-            _leftPanel = BuildLeftPanel(root).gameObject;
-            _rightPanel = BuildRightPanel(root).gameObject;
+            // 单一大屏：右侧竖栏（26% 宽），其余 74% 全部让给 3D 场景
+            _mainPanel = BuildSinglePanel(root).gameObject;
             BuildHudToggleControls(root);
             BuildDangerModal(root);
 
@@ -393,73 +390,29 @@ namespace ChemistryLab.UI
             ApplyShowcaseCaptureMode();
         }
 
-        private RectTransform BuildLeftPanel(RectTransform root)
+        private RectTransform BuildSinglePanel(RectTransform root)
         {
-            var panel = CreatePanel("LeftPanel", root,
-                new Vector2(0.012f, 0.045f), new Vector2(0.255f, 0.955f),
-                Vector2.zero, Vector2.zero, new Color(0.055f, 0.10f, 0.17f, 0.97f));
+            var panel = CreatePanel("MainPanel", root,
+                new Vector2(0.74f, 0.03f), new Vector2(0.99f, 0.97f),
+                Vector2.zero, Vector2.zero, new Color(0.05f, 0.09f, 0.15f, 0.97f));
 
-            CreateText("LeftTitle", panel, "\u5b9e\u9a8c\u9009\u62e9", 28, TextAlignmentOptions.TopLeft, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -18f), new Vector2(-36f, 44f));
+            // ① 顶部：实验标题 + 得分
+            _titleText = CreateText("ExperimentTitle", panel, "\u672a\u9009\u62e9\u5b9e\u9a8c", 30, TextAlignmentOptions.TopLeft, Color.white,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -14f), new Vector2(-150f, 44f));
 
-            _experimentListRoot = CreateListRoot(panel, "\u0045\u0078\u0070\u0065\u0072\u0069\u006d\u0065\u006e\u0074\u004c\u0069\u0073\u0074", new Vector2(18f, -74f), 350f, 260f);
+            _scoreValueText = CreateText("ScoreValue", panel, "0", 36, TextAlignmentOptions.TopRight, VRUIStyle.AccentBright,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(-18f, -12f), new Vector2(-18f, 50f));
 
-            CreateText("StepsTitle", panel, "\u5b9e\u9a8c\u6b65\u9aa4", 22, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -348f), new Vector2(-36f, 36f));
+            _subtitleText = CreateText("ExperimentSubtitle", panel, "\u8bf7\u5728\u4e0b\u65b9\u9009\u62e9\u5b9e\u9a8c", 16, TextAlignmentOptions.TopLeft, VRUIStyle.MutedText,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -52f), new Vector2(-18f, 24f));
 
-            _stepListRoot = CreateListRoot(panel, "\u0053\u0074\u0065\u0070\u004c\u0069\u0073\u0074", new Vector2(18f, -392f), 350f, 300f);
+            // ② 实验选择（横排 3 个标签）
+            _experimentListRoot = CreateRect("ExperimentList", panel,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(14f, -84f), new Vector2(-14f, -132f));
 
-            CreateText("ScoreCaption", panel, "\u5f53\u524d\u5f97\u5206", 18, TextAlignmentOptions.BottomLeft, VRUIStyle.MutedText,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(18f, 46f), new Vector2(-36f, 30f));
-
-            _leftScoreValueText = CreateText("ScoreValue", panel, "0", 46, TextAlignmentOptions.BottomLeft, VRUIStyle.AccentBright,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(18f, 12f), new Vector2(-36f, 54f));
-
-            BuildQuestionPanel(panel);
-            return panel;
-        }
-
-        private RectTransform BuildRightPanel(RectTransform root)
-        {
-            var panel = CreatePanel("RightPanel", root,
-                new Vector2(0.270f, 0.045f), new Vector2(0.988f, 0.955f),
-                Vector2.zero, Vector2.zero, new Color(0.045f, 0.08f, 0.14f, 0.97f));
-
-            _titleText = CreateText("ExperimentTitle", panel, "\u672a\u9009\u62e9\u5b9e\u9a8c", 34, TextAlignmentOptions.TopLeft, Color.white,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -16f), new Vector2(-24f, 44f));
-
-            _subtitleText = CreateText("ExperimentSubtitle", panel, "\u8bf7\u5728\u5de6\u4fa7\u9009\u62e9\u5b9e\u9a8c\u540e\u5f00\u59cb", 20, TextAlignmentOptions.TopLeft, VRUIStyle.MutedText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -62f), new Vector2(-24f, 30f));
-
-            _scoreValueText = CreateText("RightScoreValue", panel, "0", 52, TextAlignmentOptions.TopRight, VRUIStyle.AccentBright,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -18f), new Vector2(-24f, 58f));
-
-            _stepNumberText = CreateText("StepNumber", panel, "\u6b65\u9aa4", 22, TextAlignmentOptions.TopLeft, VRUIStyle.WarningText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -112f), new Vector2(-24f, 34f));
-
-            _stepTitleText = CreateText("StepTitle", panel, "\u8bf7\u9009\u62e9\u5b9e\u9a8c", 30, TextAlignmentOptions.TopLeft, Color.white,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -150f), new Vector2(-24f, 46f));
-
-            _stepDescriptionText = CreateText("StepDescription", panel, "\u5b9e\u9a8c\u6b65\u9aa4\u8bf4\u660e\u4f1a\u663e\u793a\u5728\u8fd9\u91cc", 20, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -198f), new Vector2(-24f, 64f));
-
-            _stepGuideText = CreateText("StepGuide", panel, "\u64cd\u4f5c\u6307\u5bfc", 19, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -262f), new Vector2(-24f, 84f));
-
-            _stepSuccessText = CreateText("StepSuccess", panel, "\u5b8c\u6210\u6807\u51c6", 18, TextAlignmentOptions.TopLeft, VRUIStyle.MutedText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -350f), new Vector2(-24f, 54f));
-
-            _stepSafetyText = CreateText("StepSafety", panel, "\u5b89\u5168\u63d0\u793a", 18, TextAlignmentOptions.TopLeft, VRUIStyle.WarningText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -410f), new Vector2(-24f, 48f));
-
-            CreateText("ProgressCaption", panel, "\u5b9e\u9a8c\u8fdb\u5ea6", 18, TextAlignmentOptions.BottomLeft, VRUIStyle.MutedText,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(24f, 78f), new Vector2(-24f, 28f));
-
+            // ③ 步骤进度条
             var progressBackground = CreatePanel("ProgressBackground", panel,
-                new Vector2(0f, 0f), new Vector2(0.72f, 0f), new Vector2(24f, 46f), new Vector2(0f, 58f), new Color(0.09f, 0.16f, 0.25f, 1f));
-            var progressImage = progressBackground.GetComponent<Image>();
-            progressImage.raycastTarget = false;
-
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -150f), new Vector2(-18f, -124f), new Color(0.09f, 0.16f, 0.25f, 1f));
             _progressFill = CreateImage("ProgressFill", progressBackground.transform, VRUIStyle.AccentBright);
             SetRect(_progressFill.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _progressFill.type = Image.Type.Filled;
@@ -467,99 +420,126 @@ namespace ChemistryLab.UI
             _progressFill.fillOrigin = (int)Image.OriginHorizontal.Left;
             _progressFill.raycastTarget = false;
 
-            _progressValueText = CreateText("ProgressValue", progressBackground.transform, "0%", 18, TextAlignmentOptions.Center, Color.white,
+            _progressValueText = CreateText("ProgressValue", progressBackground.transform, "0%", 16, TextAlignmentOptions.Center, Color.white,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            _liquidStatusText = CreateText("LiquidStatus", panel, "\u6db2\u4f53\u72b6\u6001\uff1a\u5c1a\u672a\u8bfb\u53d6", 18, TextAlignmentOptions.BottomLeft, VRUIStyle.SecondaryText,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(24f, 12f), new Vector2(-24f, 28f));
+            // ④ 当前步骤卡
+            _stepNumberText = CreateText("StepNumber", panel, "\u6b65\u9aa4", 18, TextAlignmentOptions.TopLeft, VRUIStyle.WarningText,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -182f), new Vector2(-18f, 26f));
 
-            _statusText = CreateText("StatusMessage", panel, "\u5c31\u7eea", 18, TextAlignmentOptions.BottomRight, VRUIStyle.MutedText,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(-24f, 12f), new Vector2(-24f, 28f));
+            _stepTitleText = CreateText("StepTitle", panel, "\u8bf7\u9009\u62e9\u5b9e\u9a8c", 26, TextAlignmentOptions.TopLeft, Color.white,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -212f), new Vector2(-18f, 44f));
 
+            _stepDescriptionText = CreateText("StepDescription", panel, "\u5b9e\u9a8c\u6b65\u9aa4\u8bf4\u660e\u4f1a\u663e\u793a\u5728\u8fd9\u91cc", 17, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -256f), new Vector2(-18f, 42f));
+
+            _stepGuideText = CreateText("StepGuide", panel, "\u64cd\u4f5c\u6307\u5bfc", 16, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -298f), new Vector2(-18f, 52f));
+
+            _stepSafetyText = CreateText("StepSafety", panel, "\u5b89\u5168\u63d0\u793a", 16, TextAlignmentOptions.TopLeft, VRUIStyle.WarningText,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -350f), new Vector2(-18f, 44f));
+
+            _stepSuccessText = CreateText("StepSuccess", panel, "\u5b8c\u6210\u6807\u51c6", 15, TextAlignmentOptions.TopLeft, VRUIStyle.MutedText,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -386f), new Vector2(-18f, 18f));
+
+            // ⑤ 步骤列表（紧凑）
+            CreateText("StepsTitle", panel, "\u5b9e\u9a8c\u6b65\u9aa4", 18, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -404f), new Vector2(-18f, 28f));
+            _stepListRoot = CreateListRoot(panel, "StepList", new Vector2(16f, -436f), 350f, 180f);
+
+            _liquidStatusText = CreateText("LiquidStatus", panel, "\u6db2\u4f53\u72b6\u6001\uff1a\u5c1a\u672a\u8bfb\u53d6", 15, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -630f), new Vector2(-18f, 22f));
+
+            // ⑥ 底部操作排：提示 / 开始 / 重置 / 确认检查 / 自动演示
             BuildActionPanel(panel);
+
+            // ⑦ AI 助手（可折叠）
+            BuildQuestionPanel(panel);
+
+            _statusText = CreateText("StatusMessage", panel, "\u5c31\u7eea", 15, TextAlignmentOptions.BottomLeft, VRUIStyle.MutedText,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(18f, 12f), new Vector2(-18f, 30f));
+
             return panel;
         }
 
         private void BuildActionPanel(RectTransform panel)
         {
-            _actionPanel = CreateRect("ActionPanel", panel, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(24f, 16f), new Vector2(-24f, 138f));
+            _actionPanel = CreateRect("ActionPanel", panel, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 16f), new Vector2(-14f, 138f));
 
-            // 主操作区（只留最重要的）：提示 / 开始实验 / 重置实验 / 确认检查
+            // 主操作区：提示 / 开始实验 / 重置实验 / 确认检查 / 自动演示
             var hintButton = CreateButton("HintButton", _actionPanel, "提示",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(150f, 48f), OnHintClicked);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(76f, 44f), OnHintClicked);
             var startButton = CreateButton("StartButton", _actionPanel, "开始实验",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(166f, 0f), new Vector2(220f, 48f), OnStartClicked);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(86f, 0f), new Vector2(116f, 44f), OnStartClicked);
             var restartButton = CreateButton("RestartButton", _actionPanel, "重置实验",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(402f, 0f), new Vector2(170f, 48f), OnRestartClicked);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(212f, 0f), new Vector2(104f, 44f), OnRestartClicked);
             var inspectButton = CreateButton("InspectButton", _actionPanel, "确认检查",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(588f, 0f), new Vector2(200f, 48f), OnInspectClicked);
-
-            var demoToggle = CreateButton("DemoToolsToggle", _actionPanel, "演示工具",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(804f, 0f), new Vector2(170f, 48f), OnToggleDemoTools);
-            _demoToolsToggleText = demoToggle.GetComponentInChildren<TMP_Text>();
-            VRUIStyle.ApplyToButton(demoToggle);
-
-            // 演示工具（默认隐藏，需要展示时才展开）：
-            // 自动演示：酸入水 / 水入酸（危险）/ 模拟搅拌 / 自动完成当前步骤
-            _demoToolsPanel = CreateRect("DemoToolsPanel", _actionPanel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -56f), new Vector2(990f, 0f)).gameObject;
-            _demoToolsPanel.SetActive(false);
-
-            var safeButton = CreateButton("SafePourButton", _actionPanel, "自动演示：酸入水",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(300f, 50f), OnSafePourClicked);
-            safeButton.transform.SetParent(_demoToolsPanel.transform, false);
-            var dangerButton = CreateButton("DangerPourButton", _actionPanel, "水入酸（危险）",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(316f, 0f), new Vector2(230f, 50f), OnDangerPourClicked);
-            dangerButton.transform.SetParent(_demoToolsPanel.transform, false);
-            var stirButton = CreateButton("StirButton", _actionPanel, "模拟搅拌",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(562f, 0f), new Vector2(170f, 50f), OnStirClicked);
-            stirButton.transform.SetParent(_demoToolsPanel.transform, false);
-            var nextButton = CreateButton("NextButton", _actionPanel, "自动完成当前步骤",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(748f, 0f), new Vector2(230f, 50f), OnNextClicked);
-            nextButton.transform.SetParent(_demoToolsPanel.transform, false);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(326f, 0f), new Vector2(104f, 44f), OnInspectClicked);
+            var demoButton = CreateButton("DemoButton", _actionPanel, "自动演示",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(440f, 0f), new Vector2(116f, 44f), OnDemoClicked);
 
             _startButtonText = startButton.GetComponentInChildren<TextMeshProUGUI>();
             VRUIStyle.ApplyToButton(hintButton);
             VRUIStyle.ApplyToButton(startButton);
             VRUIStyle.ApplyToButton(restartButton);
             VRUIStyle.ApplyToButton(inspectButton);
-            VRUIStyle.ApplyToButton(safeButton);
-            VRUIStyle.ApplyToButton(dangerButton);
-            VRUIStyle.ApplyToButton(stirButton);
-            VRUIStyle.ApplyToButton(nextButton);
+            VRUIStyle.ApplyToButton(demoButton);
         }
 
-        private void OnToggleDemoTools()
+        private void OnDemoClicked()
         {
-            if (_demoToolsPanel == null) return;
-            _demoToolsVisible = !_demoToolsVisible;
-            _demoToolsPanel.SetActive(_demoToolsVisible);
-            if (_demoToolsToggleText != null)
-                _demoToolsToggleText.text = _demoToolsVisible ? "收起演示" : "演示工具";
+            if (ChemVRDemoDirector.Instance == null) return;
+            if (ChemVRDemoDirector.Instance.IsDemoActive)
+            {
+                ChemVRDemoDirector.Instance.StopDemo();
+                SetStatus("已退出自动演示，恢复自由视角");
+            }
+            else
+            {
+                ChemVRDemoDirector.Instance.StartDemo();
+                SetStatus("自动演示进行中：固定机位，正在按步骤执行实验...");
+            }
+            RefreshAll();
         }
 
         private void BuildQuestionPanel(RectTransform panel)
         {
-            RectTransform qaPanel = CreatePanel("QAPanel", panel,
-                new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(18f, -696f), new Vector2(-36f, -406f),
-                new Color(0.06f, 0.12f, 0.20f, 0.96f));
+            // 折叠标题栏（默认收起，点击展开问答区）
+            _qaToggle = CreateButton("QAToggle", panel, "AI 实验助手  ▾",
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 190f), new Vector2(-28f, 48f), ToggleQa).gameObject;
+            VRUIStyle.ApplyToButton(_qaToggle.GetComponent<Button>());
 
-            CreateText("QATitle", qaPanel, "\u0041\u0049 \u5b9e\u9a8c\u52a9\u624b", 20, TextAlignmentOptions.TopLeft, Color.white,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(12f, -8f), new Vector2(-12f, 32f));
+            _qaArea = CreatePanel("QAArea", panel,
+                new Vector2(0f, 0f), new Vector2(1f, 0f),
+                new Vector2(14f, 238f), new Vector2(-14f, 96f),
+                new Color(0.06f, 0.12f, 0.20f, 0.96f)).gameObject;
 
-            _questionInput = CreateTextInput("QuestionInput", qaPanel, "\u8f93\u5165\u95ee\u9898...",
+            _questionInput = CreateTextInput("QuestionInput", _qaArea.transform, "\u8f93\u5165\u95ee\u9898...",
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(12f, -78f), new Vector2(-12f, -36f));
 
-            var askButton = CreateButton("AskButton", qaPanel, "\u63d0\u95ee",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -86f), new Vector2(168f, 40f), OnAskQuestion);
-            var voiceButton = CreateButton("VoiceButton", qaPanel, "\u8bed\u97f3",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(196f, -86f), new Vector2(120f, 40f), OnVoiceQuestion);
+            var askButton = CreateButton("AskButton", _qaArea.transform, "\u63d0\u95ee",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -86f), new Vector2(150f, 36f), OnAskQuestion);
+            var voiceButton = CreateButton("VoiceButton", _qaArea.transform, "\u8bed\u97f3",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(176f, -86f), new Vector2(110f, 36f), OnVoiceQuestion);
             VRUIStyle.ApplyToButton(askButton);
             VRUIStyle.ApplyToButton(voiceButton);
             _voiceButtonText = voiceButton.GetComponentInChildren<TMP_Text>();
 
-            _qaAnswerText = CreateText("QAAnswer", qaPanel, "\u7b54\u6848\u5c06\u663e\u793a\u5728\u8fd9\u91cc", 16, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(12f, -278f), new Vector2(-12f, -138f));
+            _qaAnswerText = CreateText("QAAnswer", _qaArea.transform, "\u7b54\u6848\u5c06\u663e\u793a\u5728\u8fd9\u91cc", 15, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(12f, -178f), new Vector2(-12f, -126f));
+
+            _qaArea.SetActive(false);
+        }
+
+        private void ToggleQa()
+        {
+            _qaExpanded = !_qaExpanded;
+            if (_qaArea != null) _qaArea.SetActive(_qaExpanded);
+            if (_qaToggle != null)
+            {
+                var label = _qaToggle.GetComponentInChildren<TMP_Text>();
+                if (label != null) label.text = _qaExpanded ? "AI 实验助手  ▴" : "AI 实验助手  ▾";
+            }
         }
 
         private void BuildDangerModal(RectTransform root)
@@ -753,7 +733,7 @@ namespace ChemistryLab.UI
                     int index = _coreExperimentIndices[i];
                     ExperimentDefinition experiment = _flow.availableExperiments[index];
                     Button button = CreateButton("ExperimentButton" + i, _experimentListRoot, experiment.displayName,
-                        new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -i * 48f), new Vector2(348f, 44f), () => SelectExperiment(index));
+                        new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(i * 116f, 0f), new Vector2(108f, 44f), () => SelectExperiment(index));
                     VRUIStyle.ApplyToButton(button);
                     _experimentButtons.Add(button.gameObject);
                 }
@@ -870,7 +850,6 @@ namespace ChemistryLab.UI
             if (_flow == null) return;
 
             if (_scoreValueText != null) _scoreValueText.text = Mathf.RoundToInt(_flow.TotalScore).ToString();
-            if (_leftScoreValueText != null) _leftScoreValueText.text = Mathf.RoundToInt(_flow.TotalScore).ToString();
             if (_progressFill != null) _progressFill.fillAmount = _flow.GetProgress();
             if (_progressValueText != null) _progressValueText.text = Mathf.RoundToInt(_flow.GetProgress() * 100f) + "%";
 

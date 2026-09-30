@@ -43,6 +43,16 @@ namespace ChemistryLab.UI
         private Rigidbody _rigidbody;
         private float _grabDistance;
         private Quaternion _grabStartRotation;
+        private bool _inputEnabled = true;
+
+        /// <summary>
+        /// 演示模式接管相机：禁用键鼠的移动/旋转/抓取，退出后恢复。
+        /// </summary>
+        public void SetInputEnabled(bool enabled)
+        {
+            _inputEnabled = enabled;
+            if (!enabled) Drop();
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreateInEditorPlayMode()
@@ -83,6 +93,8 @@ namespace ChemistryLab.UI
                 Drop();
                 return;
             }
+
+            if (!_inputEnabled) return;
 
             if (_cam == null || _camTransform == null)
             {
