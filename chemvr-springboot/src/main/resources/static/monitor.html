@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChemVR 系统可观测性监控</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root{
+    --bg:#070b16; --card:rgba(20,30,54,.62); --card-brd:rgba(94,164,255,.16);
+    --txt:#e8f0ff; --sub:#8aa0c6; --cyan:#38e1ff; --green:#34e0a1;
+    --amber:#ffc857; --red:#ff6b81; --blue:#5b8cff;
+  }
+  body{
+    font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    color:var(--txt); min-height:100vh;
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(56,225,255,.10), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(91,140,255,.12), transparent 60%),
+      var(--bg);
+    padding:28px clamp(16px,3vw,40px) 60px;
+  }
+  .topbar{ display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:24px; }
+  .brand h1{ font-size:clamp(20px,2.4vw,28px); font-weight:700; letter-spacing:.5px; display:flex; align-items:center; gap:12px; }
+  .brand p{ color:var(--sub); font-size:13px; margin-top:6px; }
+  .pulse-dot{ width:12px; height:12px; border-radius:50%; background:var(--green); box-shadow:0 0 0 0 rgba(52,224,161,.6); animation:pulse 2s infinite; }
+  .pulse-dot.down{ background:var(--red); animation:none; }
+  @keyframes pulse{ 70%{ box-shadow:0 0 0 12px rgba(52,224,161,0);} 100%{ box-shadow:0 0 0 0 rgba(52,224,161,0);} }
+  .top-actions{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .badge{ display:inline-flex; align-items:center; gap:8px; padding:9px 16px; border-radius:999px; font-weight:700; font-size:14px;
+    background:rgba(52,224,161,.14); border:1px solid rgba(52,224,161,.4); color:var(--green); }
+  .badge.down{ background:rgba(255,107,129,.14); border-color:rgba(255,107,129,.4); color:var(--red); }
+  .meta{ font-size:12px; color:var(--sub); text-align:right; line-height:1.7; }
+  .btn{ background:rgba(91,140,255,.16); border:1px solid rgba(91,140,255,.4); color:var(--txt); padding:9px 16px; border-radius:10px;
+    font-size:13px; cursor:pointer; transition:.2s; text-decoration:none; display:inline-flex; gap:8px; align-items:center; }
+  .btn:hover{ background:rgba(91,140,255,.3); }
+
+  .grid{ display:grid; gap:18px; }
+  .g-health{ grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); margin-bottom:18px; }
+  .g-res{ grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); margin-bottom:18px; }
+  .g-jvm{ grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); }
+  .section-title{ font-size:13px; letter-spacing:2px; color:var(--sub); text-transform:uppercase; margin:6px 2px 12px; display:flex; align-items:center; gap:10px; }
+  .section-title::after{ content:""; flex:1; height:1px; background:linear-gradient(90deg,var(--card-brd),transparent); }
+
+  .card{ background:var(--card); border:1px solid var(--card-brd); border-radius:16px; padding:18px; backdrop-filter:blur(12px);
+    box-shadow:0 8px 30px rgba(0,0,0,.28); }
+  .health-item{ display:flex; align-items:center; justify-content:space-between; }
+  .health-item .name{ font-size:14px; font-weight:600; display:flex; align-items:center; gap:9px; }
+  .dot{ width:9px; height:9px; border-radius:50%; background:var(--sub); }
+  .dot.up{ background:var(--green); box-shadow:0 0 8px var(--green); }
+  .dot.down{ background:var(--red); box-shadow:0 0 8px var(--red); }
+  .st-txt{ font-size:12px; color:var(--sub); }
+  .st-txt.up{ color:var(--green); } .st-txt.down{ color:var(--red); }
+
+  .gauge{ display:flex; flex-direction:column; gap:10px; }
+  .gauge .lab{ display:flex; justify-content:space-between; font-size:13px; color:var(--sub); }
+  .gauge .lab b{ color:var(--txt); font-size:15px; }
+  .bar{ height:10px; border-radius:999px; background:rgba(255,255,255,.07); overflow:hidden; }
+  .bar > i{ display:block; height:100%; border-radius:999px; transition:width .6s ease; background:linear-gradient(90deg,var(--blue),var(--cyan)); }
+  .bar > i.warn{ background:linear-gradient(90deg,var(--amber),#ff9f43); }
+  .bar > i.crit{ background:linear-gradient(90deg,var(--red),#ff4757); }
+
+  .kv{ display:flex; flex-direction:column; gap:12px; }
+  .kv .row{ display:flex; justify-content:space-between; align-items:baseline; }
+  .kv .k{ font-size:13px; color:var(--sub); }
+  .kv .v{ font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .kv .v small{ font-size:12px; color:var(--sub); font-weight:500; margin-left:3px; }
+  .note{ font-size:11px; color:var(--sub); text-align:center; margin-top:26px; line-height:1.8; }
+  .unavailable{ color:var(--amber); font-size:12px; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <h1><span id="overall-dot" class="pulse-dot"></span>ChemVR 系统可观测性监控</h1>
+      <p>Spring Boot Actuator · Micrometer 指标 · 健康探针（liveness / readiness）</p>
+    </div>
+    <div class="top-actions">
+      <span id="overall-badge" class="badge">--</span>
+      <a class="btn" href="/bigscreen.html" target="_blank">数字大屏</a>
+      <a class="btn" href="/">返回首页</a>
+      <button class="btn" onclick="load()">立即刷新</button>
+    </div>
+  </div>
+  <div class="meta" style="margin-bottom:18px;">
+    已运行 <b id="uptime">--</b> &nbsp;|&nbsp; 最后刷新 <span id="refresh-time">--</span> &nbsp;|&nbsp; 每 5 秒自动刷新
+  </div>
+
+  <div class="section-title">健康探针 Health</div>
+  <div class="grid g-health" id="health-grid"></div>
+
+  <div class="section-title">资源使用 Resources</div>
+  <div class="grid g-res" id="res-grid"></div>
+
+  <div class="section-title">JVM / 连接池 / HTTP</div>
+  <div class="grid g-jvm" id="jvm-grid"></div>
+
+  <div class="note">
+    数据来源：<code>/actuator/health</code> 与 <code>/actuator/metrics</code>（同源读取）。<br>
+    容器部署：liveness 探针 → <code>/actuator/health/liveness</code>，readiness 探针 → <code>/actuator/health/readiness</code>。
+  </div>
+
+<script>
+(function(){
+  var HEALTH_LABEL = { db:"数据库", diskSpace:"磁盘空间", livenessState:"存活探针", readinessState:"就绪探针", ping:"Ping" };
+
+  async function getJSON(path){
+    var r = await fetch(path, { headers:{ Accept:"application/json" }, cache:"no-store" });
+    if(!r.ok) throw new Error(path+" -> "+r.status);
+    return r.json();
+  }
+  var metricCache = {};
+  async function metric(name){
+    if(metricCache[name] !== undefined) return metricCache[name];
+    try{
+      var d = await getJSON("/actuator/metrics/"+name);
+      var o = {};
+      (d.measurements||[]).forEach(function(m){ o[m.statistic] = m.value; });
+      metricCache[name] = o; return o;
+    }catch(e){ metricCache[name] = null; return null; }
+  }
+
+  function fmtBytes(b){
+    if(b==null||isNaN(b)) return "--";
+    var u=["B","KB","MB","GB","TB"], i=0;
+    while(b>=1024 && i<u.length-1){ b/=1024; i++; }
+    return b.toFixed(i?1:0)+" "+u[i];
+  }
+  function fmtUptime(s){
+    if(s==null) return "--";
+    var d=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60);
+    return (d?d+"天 ":"")+(h?h+"小时 ":"")+(m?m+"分钟":"刚启动");
+  }
+  function pct(x){ return (x*100); }
+  function barClass(p){ return p>=90?"crit":(p>=70?"warn":""); }
+
+  function el(html){ var d=document.createElement("div"); d.innerHTML=html.trim(); return d.firstChild; }
+
+  async function renderHealth(){
+    var grid=document.getElementById("health-grid"); grid.innerHTML="";
+    var h;
+    try{ h = await getJSON("/actuator/health"); }
+    catch(e){
+      document.getElementById("overall-badge").textContent="连接失败";
+      document.getElementById("overall-badge").className="badge down";
+      document.getElementById("overall-dot").className="pulse-dot down";
+      grid.appendChild(el('<div class="card unavailable">无法读取 /actuator/health（服务未启动或不可达）</div>'));
+      return false;
+    }
+    var up = h.status==="UP";
+    var badge=document.getElementById("overall-badge");
+    badge.textContent = up?"服务正常 UP":"服务异常 "+h.status;
+    badge.className = "badge"+(up?"":" down");
+    document.getElementById("overall-dot").className = "pulse-dot"+(up?"":" down");
+
+    var comps = h.components||{};
+    Object.keys(comps).forEach(function(k){
+      var st = comps[k].status;
+      var isUp = st==="UP";
+      grid.appendChild(el(
+        '<div class="card health-item"><span class="name"><span class="dot '+(isUp?"up":"down")+'"></span>'+
+        (HEALTH_LABEL[k]||k)+'</span><span class="st-txt '+(isUp?"up":"down")+'">'+st+'</span></div>'));
+    });
+    return true;
+  }
+
+  function gaugeCard(title, valueText, ratio, sub){
+    var p = Math.max(0, Math.min(100, ratio));
+    return el(
+      '<div class="card gauge"><div class="lab"><span>'+title+'</span><b>'+valueText+'</b></div>'+
+      '<div class="bar"><i class="'+barClass(p)+'" style="width:'+p+'%"></i></div>'+
+      (sub?'<div class="lab" style="font-size:11px;"><span>'+sub+'</span></div>':'')+'</div>');
+  }
+
+  function kvCard(title, rows){
+    var body = rows.map(function(r){
+      return '<div class="row"><span class="k">'+r[0]+'</span><span class="v">'+r[1]+'</span></div>';
+    }).join("");
+    return el('<div class="card"><div class="kv">'+body+'</div></div>');
+  }
+
+  async function renderResources(){
+    var grid=document.getElementById("res-grid"); grid.innerHTML="";
+    var cpu = await metric("system.cpu.usage");
+    var pcpu = await metric("process.cpu.usage");
+    var cores = await metric("system.cpu.count");
+    var used = await metric("jvm.memory.used");
+    var maxm = await metric("jvm.memory.max");
+    var comm = await metric("jvm.memory.committed");
+    var free = await metric("disk.free");
+    var total = await metric("disk.total");
+
+    if(cpu) grid.appendChild(gaugeCard("系统 CPU 使用率", pct(cpu.VALUE).toFixed(1)+"%", pct(cpu.VALUE),
+      cores?("共 "+cores.VALUE+" 核"+(pcpu?(" · 进程占用 "+pct(pcpu.VALUE).toFixed(1)+"%"):"")):""));
+
+    if(used && maxm){
+      var u=used.VALUE, mx=maxm.VALUE;
+      grid.appendChild(gaugeCard("JVM 内存", fmtBytes(u)+" / "+fmtBytes(mx), pct(u/mx),
+        comm?("已提交 "+fmtBytes(comm.VALUE)):""));
+    }
+
+    if(free && total){
+      var f=free.VALUE, t=total.VALUE;
+      grid.appendChild(gaugeCard("磁盘空间", fmtBytes(f)+" 可用", pct((t-f)/t),
+        "总计 "+fmtBytes(t)));
+    }
+  }
+
+  async function renderJvm(){
+    var grid=document.getElementById("jvm-grid"); grid.innerHTML="";
+    var threads = await metric("jvm.threads.live");
+    var daemon = await metric("jvm.threads.daemon");
+    var peak = await metric("jvm.threads.peak");
+    var gc = await metric("jvm.gc.pause");
+    var hcActive = await metric("hikaricp.connections.active");
+    var hcMax = await metric("hikaricp.connections.max");
+    var hcIdle = await metric("hikaricp.connections.idle");
+    var hcPending = await metric("hikaricp.connections.pending");
+    var http = await metric("http.server.requests");
+    var up = await metric("process.uptime");
+
+    if(up) document.getElementById("uptime").textContent = fmtUptime(up.VALUE);
+
+    if(threads||daemon||peak){
+      grid.appendChild(kvCard("线程", [
+        ["活跃线程", (threads?threads.VALUE.toFixed(0):"--")],
+        ["守护线程", (daemon?daemon.VALUE.toFixed(0):"--")],
+        ["峰值", (peak?peak.VALUE.toFixed(0):"--")]
+      ]));
+    }
+    if(gc){
+      grid.appendChild(kvCard("垃圾回收 GC", [
+        ["GC 次数", (gc.COUNT!=null?gc.COUNT.toFixed(0):"--")],
+        ["累计停顿", (gc.TOTAL_TIME!=null?gc.TOTAL_TIME.toFixed(2)+" ms":"--")]
+      ]));
+    }
+    if(hcActive||hcMax){
+      grid.appendChild(kvCard("数据库连接池 Hikari", [
+        ["活跃连接", (hcActive?hcActive.VALUE.toFixed(0):"--")+"<small>/ "+(hcMax?hcMax.VALUE.toFixed(0):"--")+"</small>"],
+        ["空闲 / 等待", (hcIdle?hcIdle.VALUE.toFixed(0):"--")+" / "+(hcPending?hcPending.VALUE.toFixed(0):"--")]
+      ]));
+    }
+    if(http){
+      var avg = http.COUNT? http.TOTAL_TIME/http.COUNT : 0;
+      grid.appendChild(kvCard("HTTP 请求", [
+        ["总请求数", http.COUNT!=null?http.COUNT.toFixed(0):"--"],
+        ["平均响应", avg.toFixed(1)+" ms"],
+        ["最大响应", (http.MAX!=null?http.MAX.toFixed(1):"--")+" ms"]
+      ]));
+    }
+  }
+
+  async function load(){
+    metricCache = {};
+    var ok = await renderHealth();
+    if(ok){ await renderResources(); await renderJvm(); }
+    document.getElementById("refresh-time").textContent = new Date().toLocaleTimeString();
+  }
+
+  load();
+  setInterval(load, 5000);
+})();
+</script>
+</body>
+</html>
