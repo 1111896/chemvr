@@ -1,16 +1,20 @@
 package com.example.chemvr.entity;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
+
 public class ScoreSubmission {
-    private String studentId;
-    private String experimentId;
-    private String runId;
-    private int score;
-    private int maxScore;
-    private int completedSteps;
-    private int totalSteps;
-    private int dangerCount;
-    private long durationSeconds;
-    private String details;
+    @Size(max = 64) private String studentId;
+    @Size(max = 64) private String experimentId;
+    @Size(max = 64) private String runId;
+    @Min(0) @Max(10000) private int score;
+    @Min(0) @Max(10000) private int maxScore;
+    @Min(0) @Max(1000) private int completedSteps;
+    @Min(0) @Max(1000) private int totalSteps;
+    @Min(0) @Max(1000) private int dangerCount;
+    @Min(0) private long durationSeconds;
+    @Size(max = 2000) private String details;
 
     public ScoreSubmission() {}
 

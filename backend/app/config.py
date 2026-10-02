@@ -20,6 +20,11 @@ PORT = int(_get("CHEMVR_PORT", "8090"))
 # （教师看板只从 Java 读）。留空则不回写（纯 AI 独立模式）。
 JAVA_FORWARD_URL = _get("JAVA_FORWARD_URL", "http://localhost:8080").rstrip("/")
 
+# CORS 允许来源（逗号分隔；VR 客户端非浏览器不受 CORS 约束，教师看板同源）
+# 局域网演示时把教师电脑/平板访问来源加入 CHEMVR_CORS_ORIGINS
+ALLOWED_ORIGINS = [o.strip() for o in _get(
+    "CHEMVR_CORS_ORIGINS", "http://localhost:8080,http://127.0.0.1:8080").split(",") if o.strip()]
+
 # 数据库
 DB_PATH = str(BASE_DIR / "data" / "chemvr.db")
 

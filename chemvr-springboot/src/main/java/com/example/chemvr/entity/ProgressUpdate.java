@@ -1,25 +1,31 @@
 package com.example.chemvr.entity;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
+
 public class ProgressUpdate {
-    private String studentId;
-    private String experimentId;
-    private String runId;
-    private int currentStep;
-    private int totalSteps;
-    private float progress;
-    private float score;
-    private String status;
-    private String experimentName;
-    private String focusedObject;
-    private String operation;
-    private String reaction;
-    private String equation;
-    private String chartProfile;
-    private float temperature;
-    private float ph;
-    private float gasFlow;
-    private float precipitateAmount;
-    private float reactionProgress;
+    @Size(max = 64) private String studentId;
+    @Size(max = 64) private String experimentId;
+    @Size(max = 64) private String runId;
+    @Min(0) @Max(1000) private int currentStep;
+    @Min(0) @Max(1000) private int totalSteps;
+    @DecimalMin("0.0") @DecimalMax("100.0") private float progress;
+    @DecimalMin("0.0") @DecimalMax("1000.0") private float score;
+    @Size(max = 64) private String status;
+    @Size(max = 128) private String experimentName;
+    @Size(max = 128) private String focusedObject;
+    @Size(max = 300) private String operation;
+    @Size(max = 300) private String reaction;
+    @Size(max = 300) private String equation;
+    @Size(max = 500) private String chartProfile;
+    @DecimalMin("-50.0") @DecimalMax("500.0") private float temperature;
+    @DecimalMin("0.0") @DecimalMax("14.0") private float ph;
+    @DecimalMin("0.0") @DecimalMax("1000.0") private float gasFlow;
+    @DecimalMin("0.0") @DecimalMax("1000.0") private float precipitateAmount;
+    @DecimalMin("0.0") @DecimalMax("100.0") private float reactionProgress;
 
     public String getStudentId() { return studentId; }
     public void setStudentId(String studentId) { this.studentId = studentId; }

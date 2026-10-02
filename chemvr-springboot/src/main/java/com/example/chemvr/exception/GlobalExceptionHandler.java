@@ -1,16 +1,26 @@
 package com.example.chemvr.exception;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @Value("${spring.profiles.active:default}")
+    private String activeProfile;
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(ResourceNotFoundException e) {
@@ -27,9 +37,23 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
+    /** @Valid / Bean Validation 校验失败：返回 400 与字段级提示，不泄露内部细节。 */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException e) {
+        String detail = e.getBindingResult().getFieldErrors().stream()
+                .map(fe -> fe.getField() + " " + fe.getDefaultMessage())
+                .collect(Collectors.joining("; "));
+        return build(HttpStatus.BAD_REQUEST, "参数校验失败: " + detail);
+    }
+
+    /** 未预期异常：生产环境隐藏原始 message（防 SQL/路径泄露），详情只进日志。 */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneral(Exception e) {
-        String message = e.getMessage() == null ? "服务器内部错误" : e.getMessage();
+        log.error("Unhandled exception", e);
+        boolean isProd = "prod".equalsIgnoreCase(activeProfile);
+        String message = isProd
+                ? "服务器内部错误，请联系管理员"
+                : (e.getMessage() == null ? "服务器内部错误" : e.getMessage());
         return build(HttpStatus.INTERNAL_SERVER_ERROR, message);
     }
 

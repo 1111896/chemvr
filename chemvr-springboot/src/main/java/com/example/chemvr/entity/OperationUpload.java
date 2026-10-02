@@ -1,15 +1,19 @@
 package com.example.chemvr.entity;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Size;
+
 public class OperationUpload {
-    private String studentId;
-    private String experimentId;
-    private String runId;
-    private String operation;
-    private String operationType;
-    private String liquidA;
-    private String liquidB;
-    private float temperature;
-    private float volume;
+    @Size(max = 64) private String studentId;
+    @Size(max = 64) private String experimentId;
+    @Size(max = 64) private String runId;
+    @Size(max = 300) private String operation;
+    @Size(max = 64) private String operationType;
+    @Size(max = 64) private String liquidA;
+    @Size(max = 64) private String liquidB;
+    @DecimalMin("-50.0") @DecimalMax("500.0") private float temperature;
+    @DecimalMin("0.0") @DecimalMax("10000.0") private float volume;
     private Boolean studentProceeded;
 
     public OperationUpload() {}

@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import database
+from . import config, database
 from .routers import danger, operations, qa, scores, speech, system, tts, vision
 from .services.asr_engine import asr
 from .services import llm as llm_service
@@ -27,10 +27,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="ChemVR Backend", version="1.0", lifespan=lifespan)
 
-# Quest / Web 跨域访问全部放行
+# CORS：可配白名单（VR 客户端非浏览器不受 CORS 约束；教师看板同源部署）
+# 局域网平板访问时，把来源加入 CHEMVR_CORS_ORIGINS 环境变量（逗号分隔）
 app.add_middleware(
-    CORSMiddleware, allow_origins=["*"], allow_credentials=False,
-    allow_methods=["*"], allow_headers=["*"])
+    CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS, allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"], allow_headers=["*"])
 
 for module in (speech, qa, operations, danger, scores, vision, tts, system):
     app.include_router(module.router)

@@ -30,7 +30,12 @@ def evaluate(operation: str, liquid_a: str, liquid_b: str,
     conc_acid_b = ("浓硫酸" in b) or ("sulfuric" in bl and "concentrated" in bl)
 
     # 1) 极度危险：把水倒入浓硫酸（正确做法是酸入水）
-    if (water_a and conc_acid_b) or ("水" in op and "浓硫酸" in op and "倒入" in op):
+    #    文本兜底只匹配明确的"水入酸"危险短语，避免把"浓硫酸倒入水中"误判
+    water_into_acid_text = any(p in op for p in (
+        "水倒入浓硫酸", "把水倒入浓硫酸", "将水倒入浓硫酸",
+        "向浓硫酸中加水", "向浓硫酸里加水", "浓硫酸中加水",
+        "水加入浓硫酸", "把水加入浓硫酸", "水入酸"))
+    if (water_a and conc_acid_b) or water_into_acid_text:
         return DangerVerdict(
             True, 4, "chemical_reaction",
             "极度危险！严禁将水倒入浓硫酸。水密度小会浮在酸面，溶解放热使水暴沸，"

@@ -14,9 +14,9 @@ public class DangerMonitorService {
         dangerList = new ArrayList<>();
         aliasIndex = new HashMap<>();
 
-        dangerList.add(new DangerOperation("水倒入浓硫酸", "严禁将水倒入浓硫酸！会产生剧烈放热导致酸液飞溅，必须将浓硫酸缓慢倒入水中并不断搅拌", 3));
-        dangerList.add(new DangerOperation("浓硫酸稀释违规", "浓硫酸稀释时必须将酸缓慢倒入水中，切勿反向操作，否则会导致高温喷溅", 3));
-        dangerList.add(new DangerOperation("浓硫酸飞溅", "浓硫酸接触水时剧烈放热，可能造成严重灼伤", 3));
+        dangerList.add(new DangerOperation("水倒入浓硫酸", "严禁将水倒入浓硫酸！会产生剧烈放热导致酸液飞溅，必须将浓硫酸缓慢倒入水中并不断搅拌", 4));
+        dangerList.add(new DangerOperation("浓硫酸稀释违规", "浓硫酸稀释时必须将酸缓慢倒入水中，切勿反向操作，否则会导致高温喷溅", 4));
+        dangerList.add(new DangerOperation("浓硫酸飞溅", "浓硫酸接触水时剧烈放热，可能造成严重灼伤", 4));
         dangerList.add(new DangerOperation("氯气泄漏", "氯气有毒！必须立即在通风橱内操作，操作暂停并规范演示", 3));
         dangerList.add(new DangerOperation("氯气", "氯气是剧毒气体，制备和使用必须在通风橱中进行", 2));
         dangerList.add(new DangerOperation("硝化反应过快", "爆炸风险！需降温控制反应速率，建议冰浴缓慢反应", 3));
@@ -125,6 +125,7 @@ public class DangerMonitorService {
             case 1 -> "⚠ 提示: " + d.getDescription();
             case 2 -> "🚫 警告: " + d.getDescription();
             case 3 -> "🔴 危险！操作暂停: " + d.getDescription();
+            case 4 -> "☠ 极度危险！立即停止: " + d.getDescription();
             default -> "";
         };
     }
@@ -135,6 +136,7 @@ public class DangerMonitorService {
             case 1 -> -5;
             case 2 -> -15;
             case 3 -> -30;
+            case 4 -> -50;
             default -> 0;
         };
     }

@@ -8,6 +8,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.validation.Valid;
+
 import java.util.List;
 import java.util.Map;
 
@@ -50,7 +52,7 @@ public class VRApiController {
     }
 
     @PostMapping("/progress")
-    public ResponseEntity<Map<String, Object>> updateProgress(@RequestBody ProgressUpdate update) {
+    public ResponseEntity<Map<String, Object>> updateProgress(@Valid @RequestBody ProgressUpdate update) {
         if (update == null || update.getStudentId() == null || update.getStudentId().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("status", "ERROR", "message", "studentId不能为空"));
         }
@@ -67,7 +69,7 @@ public class VRApiController {
     }
 
     @PostMapping("/uploadOperation")
-    public ResponseEntity<Map<String, Object>> uploadOperation(@RequestBody OperationUpload upload) {
+    public ResponseEntity<Map<String, Object>> uploadOperation(@Valid @RequestBody OperationUpload upload) {
         if (upload == null || upload.getOperation() == null || upload.getOperation().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of(
                 "status", "ERROR",
@@ -105,7 +107,7 @@ public class VRApiController {
     }
 
     @PostMapping("/submitScore")
-    public ResponseEntity<Map<String, Object>> submitScore(@RequestBody ScoreSubmission submission) {
+    public ResponseEntity<Map<String, Object>> submitScore(@Valid @RequestBody ScoreSubmission submission) {
         ScoreRecord record = chemVRService.submitScore(submission);
 
         Map<String, Object> response = Map.of(
@@ -119,7 +121,7 @@ public class VRApiController {
     }
 
     @PostMapping("/qa")
-    public ResponseEntity<QAResponse> askQA(@RequestBody QARequest req) {
+    public ResponseEntity<QAResponse> askQA(@Valid @RequestBody QARequest req) {
         QAResponse response = smartQAService.answer(req);
         String source = req != null && req.getSource() != null && !req.getSource().isBlank()
             ? req.getSource() : "text";

@@ -1,12 +1,14 @@
 package com.example.chemvr.entity;
 
+import jakarta.validation.constraints.Size;
+
 public class QARequest {
-    private String studentId;
-    private String experimentId;
-    private String runId;
-    private String question;
-    private String context;
-    private String source;
+    @Size(max = 64) private String studentId;
+    @Size(max = 64) private String experimentId;
+    @Size(max = 64) private String runId;
+    @Size(max = 500) private String question;
+    @Size(max = 1000) private String context;
+    @Size(max = 64) private String source;
 
     public QARequest() {}
 
