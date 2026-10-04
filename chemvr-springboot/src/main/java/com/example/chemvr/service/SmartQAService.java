@@ -2,12 +2,17 @@ package com.example.chemvr.service;
 
 import com.example.chemvr.entity.QARequest;
 import com.example.chemvr.entity.QAResponse;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
 
 @Service
 public class SmartQAService {
+    private static final Logger log = LoggerFactory.getLogger(SmartQAService.class);
     private final Map<String, KnowledgeEntry> knowledgeBase;
 
     private static class KnowledgeEntry {
@@ -569,6 +574,8 @@ public class SmartQAService {
             "", "铁锈", "电化学腐蚀", "吸氧腐蚀", "防护"));
     }
 
+    @CircuitBreaker(name = "qaService", fallbackMethod = "answerFallback")
+    @Retry(name = "qaService")
     public QAResponse answer(QARequest q) {
         if (q == null || q.getQuestion() == null || q.getQuestion().trim().isEmpty()) {
             return new QAResponse("请输入有效的问题。", false, "");
@@ -606,6 +613,16 @@ public class SmartQAService {
             "",
             List.of("浓硫酸", "中和反应", "沉淀", "氧化还原"),
             ""
+        );
+    }
+
+    /** 熔断降级：QA 服务异常时返回友好提示，不抛出异常影响主流程 */
+    public QAResponse answerFallback(QARequest q, Exception e) {
+        log.warn("QA 服务熔断降级，question={}, error={}",
+                q == null ? "null" : q.getQuestion(), e.getMessage());
+        return new QAResponse(
+            "智能答疑暂时繁忙，请稍后再试，或直接查看实验指导书。",
+            false, ""
         );
     }
 

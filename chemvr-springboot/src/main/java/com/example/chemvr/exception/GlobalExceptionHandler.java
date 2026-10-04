@@ -1,5 +1,6 @@
 package com.example.chemvr.exception;
 
+import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,6 +45,12 @@ public class GlobalExceptionHandler {
                 .map(fe -> fe.getField() + " " + fe.getDefaultMessage())
                 .collect(Collectors.joining("; "));
         return build(HttpStatus.BAD_REQUEST, "参数校验失败: " + detail);
+    }
+
+    /** Resilience4j 限流：请求超出配额返回 429 Too Many Requests。 */
+    @ExceptionHandler(RequestNotPermitted.class)
+    public ResponseEntity<Map<String, Object>> handleRateLimit(RequestNotPermitted e) {
+        return build(HttpStatus.TOO_MANY_REQUESTS, "请求过于频繁，请稍后再试");
     }
 
     /** 未预期异常：生产环境隐藏原始 message（防 SQL/路径泄露），详情只进日志。 */

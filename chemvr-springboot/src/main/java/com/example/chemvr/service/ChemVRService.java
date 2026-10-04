@@ -6,6 +6,8 @@ import com.example.chemvr.exception.ResourceNotFoundException;
 import com.example.chemvr.model.*;
 import com.example.chemvr.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -35,21 +37,25 @@ public class ChemVRService {
     @Autowired
     private ScoreRecordRepository scoreRecordRepository;
 
+    @CacheEvict(cacheNames = {"experiments", "experimentList"}, allEntries = true)
     public Experiment createExperiment(String name, String description) {
         Experiment experiment = new Experiment(name, description);
         return experimentRepository.save(experiment);
     }
 
+    @CacheEvict(cacheNames = {"experiments", "experimentList"}, allEntries = true)
     public Experiment createExperiment(String name, String description, String category, int difficulty, int estimatedMinutes, int totalSteps) {
         Experiment experiment = new Experiment(name, description, category, difficulty, estimatedMinutes, totalSteps);
         return experimentRepository.save(experiment);
     }
 
+    @CacheEvict(cacheNames = "students", allEntries = true)
     public Student createStudent(String name) {
         Student student = new Student(name);
         return studentRepository.save(student);
     }
 
+    @CacheEvict(cacheNames = "students", allEntries = true)
     public Student createStudent(String name, String className, String studentNumber) {
         Student student = new Student(name, className, studentNumber);
         return studentRepository.save(student);
@@ -122,10 +128,12 @@ public class ChemVRService {
         return experimentSessionRepository.save(session);
     }
 
+    @Cacheable(cacheNames = "experiments")
     public List<Experiment> getAllExperiments() {
         return experimentRepository.findAll();
     }
 
+    @Cacheable(cacheNames = "students")
     public List<Student> getAllStudents() {
         return studentRepository.findAll();
     }
@@ -160,6 +168,7 @@ public class ChemVRService {
             .toList();
     }
 
+    @Cacheable(cacheNames = "experimentList")
     public List<Map<String, Object>> getExperimentList() {
         List<Map<String, Object>> experiments = new ArrayList<>();
         

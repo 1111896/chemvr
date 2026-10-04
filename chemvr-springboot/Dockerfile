@@ -19,10 +19,18 @@ WORKDIR /app
 
 # 非 root 用户运行
 RUN groupadd -r chemvr && useradd -r -g chemvr chemvr
+
+# SkyWalking Java Agent（可选链路追踪；通过 JAVA_OPTS 启用，未设置时不影响启动）
+# 解压到 /opt/skywalking-agent，compose 可观测 profile 会注入 -javaagent
+ADD https://archive.apache.org/dist/skywalking/java-agent/8.16.0/apache-skywalking-java-agent-8.16.0.tgz /opt/sw-agent.tgz
+RUN tar -xzf /opt/sw-agent.tgz -C /opt/ && rm /opt/sw-agent.tgz && chmod -R go+rX /opt/skywalking-agent
+
 COPY --from=build /build/target/chemvr-springboot-1.0.0.jar app.jar
+COPY entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh && chown chemvr:chemvr /app/entrypoint.sh
 USER chemvr
 
 EXPOSE 8080
 
-# 生产 profile：PostgreSQL + Flyway + 强制鉴权（连接信息由 compose/环境变量注入）
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar", "--spring.profiles.active=prod"]
+# 生产 profile：PostgreSQL + Flyway + 强制鉴权；JAVA_OPTS 可注入 SkyWalking agent
+ENTRYPOINT ["/app/entrypoint.sh"]

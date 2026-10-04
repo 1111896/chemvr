@@ -4,6 +4,7 @@ import com.example.chemvr.entity.*;
 import com.example.chemvr.model.ExperimentLogEntity;
 import com.example.chemvr.model.ScoreRecord;
 import com.example.chemvr.service.*;
+import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -15,6 +16,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/vr")
+@RateLimiter(name = "vrApi")
 public class VRApiController {
     private final DangerMonitorService monitorService;
     private final ExperimentLogService logService;

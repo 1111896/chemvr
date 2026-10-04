@@ -31,6 +31,21 @@ services:
       retries: 12
     restart: unless-stopped
 
+  redis:
+    image: redis:7-alpine
+    container_name: chemvr-redis
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   java:
     build:
       context: ./chemvr-springboot
@@ -38,11 +53,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: prod
       CHEMVR_DB_URL: jdbc:postgresql://postgres:5432/${CHEMVR_DB_NAME:-chemvr}
       CHEMVR_DB_USER: ${CHEMVR_DB_USER:-chemvr}
       CHEMVR_DB_PASSWORD: ${CHEMVR_DB_PASSWORD:-chemvr123}
+      # Redis 缓存（实验元数据/学生列表，10分钟过期）
+      CHEMVR_REDIS_HOST: redis
+      CHEMVR_REDIS_PORT: "6379"
       # 生产强制鉴权（demo-mode=false），教师端需登录
       CHEMVR_DEMO_MODE: "false"
       CHEMVR_ADMIN_USER: ${CHEMVR_ADMIN_USER:-admin}
@@ -50,6 +70,8 @@ services:
       CHEMVR_TOKEN_SECRET: ${CHEMVR_TOKEN_SECRET:-chemvr-prod-jwt-secret-key-change-me-0123456789}
       CHEMVR_TOKEN_TTL_HOURS: "12"
       CHEMVR_CORS_ORIGINS: ${CHEMVR_CORS_ORIGINS:-http://localhost:8080}
+      # SkyWalking 链路追踪 agent（oap 未启动时后台重试，不影响业务；--profile observability 启动 oap+ui）
+      JAVA_OPTS: "-javaagent:/opt/skywalking-agent/skywalking-agent.jar -Dskywalking.agent.service_name=chemvr-backend -Dskywalking.collector.backend_service=skywalking-oap:11800"
     ports:
       - "8080:8080"
     healthcheck:
@@ -108,7 +130,32 @@ services:
       - "3000:3000"
     restart: unless-stopped
 
+  # ---- SkyWalking 链路追踪（可选：docker compose --profile observability up -d） ----
+  skywalking-oap:
+    image: apache/skywalking-oap-server:9.7.0
+    container_name: chemvr-skywalking-oap
+    profiles: ["observability"]
+    environment:
+      SW_STORAGE: h2
+    ports:
+      - "11800:11800"
+      - "12800:12800"
+    restart: unless-stopped
+
+  skywalking-ui:
+    image: apache/skywalking-ui:9.7.0
+    container_name: chemvr-skywalking-ui
+    profiles: ["observability"]
+    depends_on:
+      - skywalking-oap
+    environment:
+      SW_OAP_ADDRESS: http://skywalking-oap:12800
+    ports:
+      - "8081:8080"
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  redis_data:
   prometheus_data:
   grafana_data:
