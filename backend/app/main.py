@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from . import config, database
 from .routers import danger, operations, qa, scores, speech, system, tts, vision
@@ -26,6 +27,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ChemVR Backend", version="1.0", lifespan=lifespan)
+
+# Prometheus 自动埋点：暴露 /metrics（请求量/延迟/状态码），供 compose 内 prometheus 抓取
+Instrumentator().instrument(app).expose(app)
 
 # CORS：可配白名单（VR 客户端非浏览器不受 CORS 约束；教师看板同源部署）
 # 局域网平板访问时，把来源加入 CHEMVR_CORS_ORIGINS 环境变量（逗号分隔）

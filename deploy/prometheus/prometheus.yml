@@ -11,3 +11,11 @@ scrape_configs:
         labels:
           application: 'chemvr-backend'
           env: 'prod'
+
+  - job_name: 'chemvr-python-ai'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['python:8090']
+        labels:
+          application: 'chemvr-python'
+          env: 'prod'
