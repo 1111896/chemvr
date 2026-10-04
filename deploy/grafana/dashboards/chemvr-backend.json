@@ -1,0 +1,135 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 1,
+      "title": "服务概览",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false
+    },
+    {
+      "id": 2,
+      "title": "HTTP 请求速率 (req/s)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 1 },
+      "targets": [
+        { "expr": "sum(rate(http_server_requests_seconds_count{application=\"chemvr-backend\"}[1m]))", "legendFormat": "总请求" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "color": { "mode": "palette-classic" } } }
+    },
+    {
+      "id": 3,
+      "title": "HTTP 错误率 (5xx %)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 1 },
+      "targets": [
+        { "expr": "sum(rate(http_server_requests_seconds_count{application=\"chemvr-backend\",status=~\"5..\"}[1m])) / sum(rate(http_server_requests_seconds_count{application=\"chemvr-backend\"}[1m])) * 100", "legendFormat": "5xx 错误率" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] } } }
+    },
+    {
+      "id": 4,
+      "title": "HTTP P95 延迟 (s)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 1 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{application=\"chemvr-backend\"}[1m])) by (le))", "legendFormat": "P95" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s", "color": { "mode": "palette-classic" } } }
+    },
+    {
+      "id": 5,
+      "title": "JVM 运行时",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 8 },
+      "collapsed": false
+    },
+    {
+      "id": 6,
+      "title": "JVM 堆内存使用 (GB)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 9 },
+      "targets": [
+        { "expr": "jvm_memory_used_bytes{application=\"chemvr-backend\",area=\"heap\"} / 1e9", "legendFormat": "{{area}} {{id}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "gbytes", "color": { "mode": "palette-classic" } } }
+    },
+    {
+      "id": 7,
+      "title": "GC 暂停耗时 (ms)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 9 },
+      "targets": [
+        { "expr": "rate(jvm_gc_pause_seconds_sum{application=\"chemvr-backend\"}[1m]) * 1000", "legendFormat": "{{action}} {{cause}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms", "color": { "mode": "palette-classic" } } }
+    },
+    {
+      "id": 8,
+      "title": "JVM 活跃线程数",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 9 },
+      "targets": [
+        { "expr": "jvm_threads_live_threads{application=\"chemvr-backend\"}", "legendFormat": "活跃线程" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "palette-classic" } } }
+    },
+    {
+      "id": 9,
+      "title": "数据库连接池 & 系统",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 16 },
+      "collapsed": false
+    },
+    {
+      "id": 10,
+      "title": "HikariCP 连接池",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 17 },
+      "targets": [
+        { "expr": "hikaricp_connections_active{application=\"chemvr-backend\"}", "legendFormat": "active" },
+        { "expr": "hikaricp_connections_idle{application=\"chemvr-backend\"}", "legendFormat": "idle" },
+        { "expr": "hikaricp_connections_pending{application=\"chemvr-backend\"}", "legendFormat": "pending" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "palette-classic" } } }
+    },
+    {
+      "id": 11,
+      "title": "进程 CPU 使用率 (%)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 17 },
+      "targets": [
+        { "expr": "process_cpu_usage{application=\"chemvr-backend\"} * 100", "legendFormat": "进程 CPU" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 90 }] } } }
+    },
+    {
+      "id": 12,
+      "title": "运行时长 & 存活",
+      "type": "stat",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 17 },
+      "targets": [
+        { "expr": "process_uptime_seconds{application=\"chemvr-backend\"} / 3600", "legendFormat": "运行时长(小时)" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "hours", "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "green", "value": null }] } } }
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["chemvr", "spring-boot", "jvm"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "ChemVR 后端监控看板",
+  "uid": "chemvr-backend-dashboard",
+  "version": 1,
+  "weekStart": ""
+}

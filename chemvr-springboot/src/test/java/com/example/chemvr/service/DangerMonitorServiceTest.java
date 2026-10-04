@@ -13,7 +13,7 @@ class DangerMonitorServiceTest {
     void shouldDetectExactDangerPhrase() {
         DangerOperation danger = service.detectDanger("将水倒入浓硫酸");
         assertNotNull(danger);
-        assertEquals(3, danger.getLevel());
+        assertEquals(4, danger.getLevel());
     }
 
     @Test

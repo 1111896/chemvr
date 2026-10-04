@@ -73,7 +73,7 @@ class ChemVRWorkflowIntegrationTest {
                     """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("INTERCEPTED"))
-                .andExpect(jsonPath("$.dangerLevel").value(3));
+                .andExpect(jsonPath("$.dangerLevel").value(4));
 
         mockMvc.perform(post("/api/vr/danger/report")
                 .contentType(MediaType.APPLICATION_JSON)

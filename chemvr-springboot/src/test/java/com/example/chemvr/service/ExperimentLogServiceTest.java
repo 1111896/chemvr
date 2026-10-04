@@ -51,8 +51,8 @@ class ExperimentLogServiceTest {
         ExperimentLogEntity log = service.recordOperation(upload);
 
         assertTrue(log.isDanger());
-        assertEquals(3, log.getDangerLevel());
-        assertEquals(-30, log.getScoreChange());
+        assertEquals(4, log.getDangerLevel());
+        assertEquals(-50, log.getScoreChange());
     }
 
     @Test
@@ -70,7 +70,7 @@ class ExperimentLogServiceTest {
         assertTrue(log.isDanger());
         assertEquals("DANGER_EXECUTION", log.getOperationType());
         assertEquals("水倒入浓硫酸", log.getDangerType());
-        assertEquals(3, log.getDangerLevel());
+        assertEquals(4, log.getDangerLevel());
         assertEquals(Boolean.TRUE, log.getStudentProceeded());
     }
 

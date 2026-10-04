@@ -1,0 +1,12 @@
+# Grafana 看板自动 provisioning：加载 dashboards/ 目录下的 JSON
+apiVersion: 1
+
+providers:
+  - name: 'chemvr-dashboards'
+    orgId: 1
+    folder: 'ChemVR'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards
