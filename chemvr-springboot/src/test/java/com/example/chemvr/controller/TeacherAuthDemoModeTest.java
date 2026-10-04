@@ -31,10 +31,10 @@ class TeacherAuthDemoModeTest {
 
     @Test
     void demoModeAllowsUnauthenticatedTeacherAccess() throws Exception {
-        mockMvc.perform(get("/api/teacher/dashboard"))
+        mockMvc.perform(get("/teacher/dashboard"))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/teacher/auth/status"))
+        mockMvc.perform(get("/teacher/auth/status"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.demoMode").value(true))
                 .andExpect(jsonPath("$.authenticated").value(false));

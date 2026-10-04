@@ -60,7 +60,7 @@ class ChemVRWorkflowIntegrationTest {
         experimentLogRepository.deleteAll();
         qaLogRepository.deleteAll();
 
-        mockMvc.perform(post("/api/vr/danger/intercept")
+        mockMvc.perform(post("/vr/danger/intercept")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -75,7 +75,7 @@ class ChemVRWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.status").value("INTERCEPTED"))
                 .andExpect(jsonPath("$.dangerLevel").value(4));
 
-        mockMvc.perform(post("/api/vr/danger/report")
+        mockMvc.perform(post("/vr/danger/report")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -90,7 +90,7 @@ class ChemVRWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("RECORDED"));
 
-        mockMvc.perform(post("/api/vr/progress")
+        mockMvc.perform(post("/vr/progress")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -108,7 +108,7 @@ class ChemVRWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.currentStep").value(3))
                 .andExpect(jsonPath("$.progress").value(50.0));
 
-        mockMvc.perform(post("/api/vr/qa")
+        mockMvc.perform(post("/vr/qa")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -120,7 +120,7 @@ class ChemVRWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.answer").isNotEmpty());
 
-        mockMvc.perform(post("/api/vr/qa")
+        mockMvc.perform(post("/vr/qa")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -132,18 +132,18 @@ class ChemVRWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.answer").isNotEmpty());
 
-        mockMvc.perform(get("/api/teacher/qaStats"))
+        mockMvc.perform(get("/teacher/qaStats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalQuestions").value(1))
                 .andExpect(jsonPath("$.accurateQuestions").value(1));
 
-        mockMvc.perform(get("/api/teacher/qaLogs").param("limit", "20"))
+        mockMvc.perform(get("/teacher/qaLogs").param("limit", "20"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].studentId").value("2024001"))
                 .andExpect(jsonPath("$[0].experimentId").value("exp_acid_dilution"))
                 .andExpect(jsonPath("$[0].source").value("text"));
 
-        mockMvc.perform(get("/api/teacher/realtime"))
+        mockMvc.perform(get("/teacher/realtime"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.integration.status").value("LIVE"))
                 .andExpect(jsonPath("$.integration.studentId").value("2024001"))
@@ -164,7 +164,7 @@ class ChemVRWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.integration.timeline[3].operationType").value("DANGER_INTERCEPT"))
                 .andExpect(jsonPath("$.integration.timeline[3].decision").value("PENDING"));
 
-        mockMvc.perform(post("/api/vr/submitScore")
+        mockMvc.perform(post("/vr/submitScore")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -183,13 +183,13 @@ class ChemVRWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.recordId").isNumber())
                 .andExpect(jsonPath("$.score").value(72));
 
-        mockMvc.perform(get("/api/teacher/dashboard"))
+        mockMvc.perform(get("/teacher/dashboard"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalLogs").value(2))
                 .andExpect(jsonPath("$.dangerLogs").value(2))
                 .andExpect(jsonPath("$.totalScores").value(1));
 
-        mockMvc.perform(get("/api/teacher/student/2024001/report"))
+        mockMvc.perform(get("/teacher/student/2024001/report"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.studentId").value("2024001"))
                 .andExpect(jsonPath("$.dangerEvents").value(2))
@@ -199,7 +199,7 @@ class ChemVRWorkflowIntegrationTest {
 
     @Test
     void shouldExposeRealtimeEventStreamForTeacherConsole() throws Exception {
-        mockMvc.perform(get("/api/teacher/realtime/stream"))
+        mockMvc.perform(get("/teacher/realtime/stream"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", org.hamcrest.Matchers.startsWith("text/event-stream")));
     }
@@ -210,7 +210,7 @@ class ChemVRWorkflowIntegrationTest {
         qaLogRepository.deleteAll();
         experimentLogRepository.deleteAll();
 
-        mockMvc.perform(post("/api/vr/progress")
+        mockMvc.perform(post("/vr/progress")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -226,7 +226,7 @@ class ChemVRWorkflowIntegrationTest {
                     """))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/vr/uploadOperation")
+        mockMvc.perform(post("/vr/uploadOperation")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -239,7 +239,7 @@ class ChemVRWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DANGER"));
 
-        mockMvc.perform(post("/api/vr/danger/intercept")
+        mockMvc.perform(post("/vr/danger/intercept")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -252,7 +252,7 @@ class ChemVRWorkflowIntegrationTest {
                     """))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/vr/danger/report")
+        mockMvc.perform(post("/vr/danger/report")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -268,7 +268,7 @@ class ChemVRWorkflowIntegrationTest {
 
         // A confirmed consequence can arrive after the choice. It remains a
         // VR stage in the timeline and must not replace the AI decision card.
-        mockMvc.perform(post("/api/vr/uploadOperation")
+        mockMvc.perform(post("/vr/uploadOperation")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -284,7 +284,7 @@ class ChemVRWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.status").value("DANGER"))
                 .andExpect(jsonPath("$.dangerType").value("水倒入浓硫酸"));
 
-        mockMvc.perform(get("/api/teacher/realtime"))
+        mockMvc.perform(get("/teacher/realtime"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.integration.ai.eventType").value("DANGER_INTERCEPTED"))
                 .andExpect(jsonPath("$.integration.ai.decision").value("CONTINUE"))
@@ -313,7 +313,7 @@ class ChemVRWorkflowIntegrationTest {
         qaLogService.record("qa-source-student", "exp_qa_source", "语音问题", "语音回答", "", true, "vosk_stream");
         qaLogService.record("qa-source-student", "exp_qa_source", "未知来源问题", "通用回答", "", true, "offline");
 
-        mockMvc.perform(get("/api/teacher/realtime"))
+        mockMvc.perform(get("/teacher/realtime"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.integration.studentId").value("qa-source-student"))
                 .andExpect(jsonPath("$.integration.timeline[*].title",
@@ -350,7 +350,7 @@ class ChemVRWorkflowIntegrationTest {
         completed.setUpdatedAt(java.time.LocalDateTime.now());
         progressRepository.save(completed);
 
-        mockMvc.perform(get("/api/teacher/realtime"))
+        mockMvc.perform(get("/teacher/realtime"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.integration.status").value("LIVE"))
                 .andExpect(jsonPath("$.integration.studentId").value("live-student"))
@@ -374,7 +374,7 @@ class ChemVRWorkflowIntegrationTest {
         completed.setUpdatedAt(java.time.LocalDateTime.now());
         progressRepository.save(completed);
 
-        mockMvc.perform(get("/api/teacher/realtime"))
+        mockMvc.perform(get("/teacher/realtime"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeSessions").isArray())
                 .andExpect(jsonPath("$.activeSessions").isEmpty())
@@ -393,7 +393,7 @@ class ChemVRWorkflowIntegrationTest {
         String currentRun = "showcase-current-001";
         String earlierRun = "showcase-earlier-001";
 
-        mockMvc.perform(post("/api/vr/progress")
+        mockMvc.perform(post("/vr/progress")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -410,7 +410,7 @@ class ChemVRWorkflowIntegrationTest {
                     """.formatted(currentRun)))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/vr/danger/intercept")
+        mockMvc.perform(post("/vr/danger/intercept")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -424,7 +424,7 @@ class ChemVRWorkflowIntegrationTest {
                     """.formatted(currentRun)))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/vr/qa")
+        mockMvc.perform(post("/vr/qa")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -439,7 +439,7 @@ class ChemVRWorkflowIntegrationTest {
         // Simulate a previous take finishing later than the current take. Its
         // timestamps are newer, so student/experiment filtering alone would
         // leak it into the teacher-console clip.
-        mockMvc.perform(post("/api/vr/danger/intercept")
+        mockMvc.perform(post("/vr/danger/intercept")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -453,7 +453,7 @@ class ChemVRWorkflowIntegrationTest {
                     """.formatted(earlierRun)))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/vr/qa")
+        mockMvc.perform(post("/vr/qa")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -465,7 +465,7 @@ class ChemVRWorkflowIntegrationTest {
                     """.formatted(earlierRun)))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/teacher/realtime"))
+        mockMvc.perform(get("/teacher/realtime"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.integration.runId").value(currentRun))
                 .andExpect(jsonPath("$.integration.vr.runId").value(currentRun))
@@ -495,7 +495,7 @@ class ChemVRWorkflowIntegrationTest {
             }
             """.formatted(frameData);
 
-        mockMvc.perform(post("/api/vr/vision/frame")
+        mockMvc.perform(post("/vr/vision/frame")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(payload))
                 .andExpect(status().isOk())
@@ -510,7 +510,7 @@ class ChemVRWorkflowIntegrationTest {
         byte[] jpegBytes = createTestJpeg();
         MockMultipartFile imageFile = new MockMultipartFile("image", "test.jpg", "image/jpeg", jpegBytes);
 
-        mockMvc.perform(multipart("/api/vr/vision/analyze")
+        mockMvc.perform(multipart("/vr/vision/analyze")
                 .file(imageFile)
                 .param("studentId", "vision-multipart-test")
                 .param("experimentId", "exp_acid_dilution")

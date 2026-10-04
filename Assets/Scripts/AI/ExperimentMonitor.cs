@@ -1,4 +1,4 @@
-﻿﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -18,8 +18,8 @@ namespace ChemistryLab
         [Header("Backend Config")]
         [SerializeField] private AppConfig config;
         [SerializeField] private bool enableDebugLogs;
-        public string uploadEndpoint { get => _upEndpoint ?? config?.UploadOperationUrl ?? "http://localhost:8080/api/vr/uploadOperation"; set => _upEndpoint = value; } private string _upEndpoint;
-        public string scoreEndpoint { get => _scEndpoint ?? config?.SubmitScoreUrl ?? "http://localhost:8080/api/vr/submitScore"; set => _scEndpoint = value; } private string _scEndpoint;
+        public string uploadEndpoint { get => _upEndpoint ?? config?.UploadOperationUrl ?? "http://localhost:8080/api/v1/vr/uploadOperation"; set => _upEndpoint = value; } private string _upEndpoint;
+        public string scoreEndpoint { get => _scEndpoint ?? config?.SubmitScoreUrl ?? "http://localhost:8080/api/v1/vr/submitScore"; set => _scEndpoint = value; } private string _scEndpoint;
         public string studentId { get => _sid ?? config?.studentId ?? "student_01"; set => _sid = value; } private string _sid;
         public string experimentId { get => _eid ?? config?.experimentId ?? "exp_chemistry_01"; set => _eid = value; } private string _eid;
 
@@ -326,7 +326,7 @@ namespace ChemistryLab
             {
                 try
                 {
-                    OperationUploadResponse response = JsonUtility.FromJson<OperationUploadResponse>(www.downloadHandler.text);
+                    OperationUploadResponse response = JsonUtility.FromJson<OperationUploadResponse>(ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text));
                     if (!suppressDangerResponse && response != null && !string.IsNullOrEmpty(response.status) && response.status.Equals("DANGER", StringComparison.OrdinalIgnoreCase))
                     {
                         TriggerDanger(string.IsNullOrWhiteSpace(response.feedback) ? "后台AI检测到危险操作" : response.feedback, Vector3.zero, response.dangerLevel >= 3);

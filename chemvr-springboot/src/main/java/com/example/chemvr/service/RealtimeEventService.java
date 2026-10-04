@@ -66,6 +66,25 @@ public class RealtimeEventService {
         wsSessions.remove(session);
     }
 
+    /** 服务端主动心跳：每 25s 向所有 WebSocket 连接发 ping，防止反向代理空闲断连。 */
+    @org.springframework.scheduling.annotation.Scheduled(fixedRate = 25000)
+    public void sendWebSocketHeartbeat() {
+        if (wsSessions.isEmpty()) return;
+        for (WebSocketSession session : wsSessions) {
+            if (!session.isOpen()) {
+                wsSessions.remove(session);
+                continue;
+            }
+            try {
+                synchronized (session) {
+                    session.sendMessage(new TextMessage("ping"));
+                }
+            } catch (IOException ex) {
+                wsSessions.remove(session);
+            }
+        }
+    }
+
     private void sendToWebSocket(WebSocketSession session, Map<String, Object> event) {
         if (!session.isOpen()) {
             wsSessions.remove(session);

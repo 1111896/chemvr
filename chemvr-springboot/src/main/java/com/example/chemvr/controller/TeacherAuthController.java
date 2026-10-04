@@ -20,7 +20,7 @@ import java.util.Map;
  * {@code chemvr.security.demo-mode=true} 时过滤器放行，但登录接口仍可用（返回 token 供后续切换）。</p>
  */
 @RestController
-@RequestMapping("/api/teacher")
+@RequestMapping("/teacher")
 public class TeacherAuthController {
 
     private final AuthTokenService tokenService;

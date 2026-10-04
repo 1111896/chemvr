@@ -631,7 +631,7 @@
 
         async function fetchRealtime() {
             try {
-                const r = await fetch('/api/teacher/realtime');
+                const r = await fetch('/api/v1/teacher/realtime');
                 if (!r.ok) {
                     console.warn('Realtime API returned', r.status);
                     setServerConnection(false, `后台未响应 (${r.status})`);
@@ -649,7 +649,7 @@
 
         async function fetchTeacherApi(endpoint) {
             try {
-                const r = await fetch('/api/teacher' + endpoint);
+                const r = await fetch('/api/v1/teacher' + endpoint);
                 if (!r.ok) { console.warn(`Teacher API ${endpoint} returned`, r.status); return null; }
                 return await r.json();
             } catch (e) { console.error('Teacher API error:', e); return null; }
@@ -710,7 +710,7 @@
         function connectRealtimeStream() {
             if (!window.EventSource) { setServerConnection(false, '不支持实时流，使用快照轮询'); return; }
             if (state.eventSource) state.eventSource.close();
-            const stream = new EventSource('/api/teacher/realtime/stream?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''));
+            const stream = new EventSource('/api/v1/teacher/realtime/stream?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''));
             state.eventSource = stream;
             stream.onopen = () => setServerConnection(true, 'SSE 实时连接');
             stream.onmessage = () => pollRealtime();
@@ -743,12 +743,12 @@
         }
 
         function exportCsv(type) {
-            window.open('/api/teacher/export/' + type + '?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''), '_blank');
+            window.open('/api/v1/teacher/export/' + type + '?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''), '_blank');
         }
 
         async function seedDemoData() {
             if (!confirm('将生成近7日演示数据。建议先清空当前演示数据，是否继续？')) return;
-            const r = await fetch('/api/teacher/demo/seed?days=7&clear=true', { method: 'POST' });
+            const r = await fetch('/api/v1/teacher/demo/seed?days=7&clear=true', { method: 'POST' });
             const result = await r.json();
             alert('演示数据已生成：操作日志 ' + (result.operationLogs || 0) + ' 条，成绩 ' + (result.scoreRecords || 0) + ' 条，问答 ' + (result.qaLogs || 0) + ' 条');
             await refreshCurrentTab();
@@ -1220,7 +1220,7 @@
             const checked = document.querySelector('input[name="mode"]:checked');
             if (!checked) return;
             const mode = checked.value;
-            const result = await fetch('/api/vr/autonomous/start', {
+            const result = await fetch('/api/v1/vr/autonomous/start', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ studentId: 'admin', experimentId, mode, enableHints: true, enableDangerWarning: true })
@@ -1232,7 +1232,7 @@
 
         async function askQuestion(topic) {
             try {
-                const response = await fetch('/api/vr/qa', {
+                const response = await fetch('/api/v1/vr/qa', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ studentId: 'admin', question: topic, source: 'teacher_preview' })
@@ -1283,7 +1283,7 @@
             const cat = document.getElementById('new-exp-cat').value.trim();
             const diff = parseInt(document.getElementById('new-exp-diff').value) || 2;
             if (!name) { alert('请输入实验名称'); return; }
-            await fetch('/api/experiments/full', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description: desc, category: cat, difficulty: diff, estimatedMinutes: 30, totalSteps: 5 }) });
+            await fetch('/api/v1/experiments/full', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description: desc, category: cat, difficulty: diff, estimatedMinutes: 30, totalSteps: 5 }) });
             closeModal();
             state.data = await fetchRealtime();
             renderTab('experiments');
@@ -1307,7 +1307,7 @@
             const className = document.getElementById('new-stu-class').value.trim();
             const studentNumber = document.getElementById('new-stu-num').value.trim();
             if (!name || !studentNumber) { alert('姓名和学号不能为空'); return; }
-            await fetch('/api/students/full', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, className, studentNumber }) });
+            await fetch('/api/v1/students/full', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, className, studentNumber }) });
             closeModal();
             state.data = await fetchRealtime();
             renderTab('students');

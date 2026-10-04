@@ -11,7 +11,7 @@ namespace ChemistryLab.Core
     {
         [Header("Server")]
         public string serverUrl = "http://localhost:8080";
-        public string apiPrefix = "/api/vr";
+        public string apiPrefix = "/api/v1/vr";
 
         [Header("Student")]
         public string studentId = "2024001";

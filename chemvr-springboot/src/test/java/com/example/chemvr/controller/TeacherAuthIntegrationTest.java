@@ -41,13 +41,13 @@ class TeacherAuthIntegrationTest {
 
     @Test
     void unauthTeacherRequestRejectedWith401() throws Exception {
-        mockMvc.perform(get("/api/teacher/dashboard"))
+        mockMvc.perform(get("/teacher/dashboard"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void wrongPasswordRejectedWith401() throws Exception {
-        mockMvc.perform(post("/api/teacher/login")
+        mockMvc.perform(post("/teacher/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"admin\",\"password\":\"wrong\"}"))
                 .andExpect(status().isUnauthorized())
@@ -56,7 +56,7 @@ class TeacherAuthIntegrationTest {
 
     @Test
     void loginIssuesTokenAndTokenGrantsAccess() throws Exception {
-        MvcResult login = mockMvc.perform(post("/api/teacher/login")
+        MvcResult login = mockMvc.perform(post("/teacher/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"admin\",\"password\":\"chemvr@2026\"}"))
                 .andExpect(status().isOk())
@@ -67,19 +67,19 @@ class TeacherAuthIntegrationTest {
         String body = login.getResponse().getContentAsString();
         String token = body.replaceAll(".*\"token\":\"([^\"]+)\".*", "$1");
 
-        mockMvc.perform(get("/api/teacher/dashboard")
+        mockMvc.perform(get("/teacher/dashboard")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
 
         // SSE 端点支持 query 参数 token（EventSource 无法携带 Authorization header）
-        mockMvc.perform(get("/api/teacher/auth/status").param("token", token))
+        mockMvc.perform(get("/teacher/auth/status").param("token", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.authenticated").value(true));
     }
 
     @Test
     void forgedTokenRejectedWith401() throws Exception {
-        mockMvc.perform(get("/api/teacher/dashboard")
+        mockMvc.perform(get("/teacher/dashboard")
                         .header("Authorization", "Bearer forged.token.value"))
                 .andExpect(status().isUnauthorized());
     }
@@ -87,7 +87,7 @@ class TeacherAuthIntegrationTest {
     @Test
     void studentReportStudentIdMaskedWhenEnabled() throws Exception {
         // 先登录拿 token
-        MvcResult login = mockMvc.perform(post("/api/teacher/login")
+        MvcResult login = mockMvc.perform(post("/teacher/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"admin\",\"password\":\"chemvr@2026\"}"))
                 .andExpect(status().isOk())
@@ -95,7 +95,7 @@ class TeacherAuthIntegrationTest {
         String body = login.getResponse().getContentAsString();
         String token = body.replaceAll(".*\"token\":\"([^\"]+)\".*", "$1");
 
-        mockMvc.perform(get("/api/teacher/student/2024001/report")
+        mockMvc.perform(get("/teacher/student/2024001/report")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.studentId").value("20****01"));

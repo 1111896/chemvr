@@ -55,7 +55,7 @@ class VRApiControllerTest {
     @Test
     void shouldReturnDangerRules() throws Exception {
         when(monitorService.getAllDangerRules()).thenReturn(List.of());
-        mockMvc.perform(get("/api/vr/danger/rules")).andExpect(status().isOk());
+        mockMvc.perform(get("/vr/danger/rules")).andExpect(status().isOk());
     }
 
     @Test
@@ -65,7 +65,7 @@ class VRApiControllerTest {
         when(smartQAService.getKnowledgeBaseSize()).thenReturn(10);
         when(smartQAService.getAllTopics()).thenReturn(List.of());
 
-        mockMvc.perform(get("/api/vr/system/status"))
+        mockMvc.perform(get("/vr/system/status"))
                .andExpect(status().isOk())
                .andExpect(jsonPath("$.allOffline").value(true));
     }
@@ -74,7 +74,7 @@ class VRApiControllerTest {
     void shouldEchoRunIdForVoiceAndVisionMetadata() throws Exception {
         when(monitorService.detectDanger("继续")).thenReturn(null);
 
-        mockMvc.perform(post("/api/vr/voice/recognize")
+        mockMvc.perform(post("/vr/voice/recognize")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -88,7 +88,7 @@ class VRApiControllerTest {
                 .andExpect(jsonPath("$.experimentId").value("exp_acid_dilution"))
                 .andExpect(jsonPath("$.runId").value("voice-run-001"));
 
-        mockMvc.perform(post("/api/vr/vision/upload")
+        mockMvc.perform(post("/vr/vision/upload")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -122,7 +122,7 @@ class VRApiControllerTest {
 
         MockMultipartFile wav = new MockMultipartFile(
             "audio", "voice_fixture_16k_mono.wav", "audio/wav", FIXTURE_WAV_16K_MONO);
-        mockMvc.perform(multipart("/api/vr/speech/recognize")
+        mockMvc.perform(multipart("/vr/speech/recognize")
                 .file(wav)
                 .param("sampleRate", "16000")
                 .param("studentId", "voice-student")
@@ -147,7 +147,7 @@ class VRApiControllerTest {
             .thenReturn(Map.of(
                 "status", "UNAVAILABLE", "sessionId", "missing-model", "text", "",
                 "confidence", 0.0, "engine", "vosk", "message", "Vosk模型未加载"));
-        mockMvc.perform(post("/api/vr/speech/stream/start")
+        mockMvc.perform(post("/vr/speech/stream/start")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"sessionId":"missing-model","sampleRate":16000,"studentId":"voice-student",
@@ -164,7 +164,7 @@ class VRApiControllerTest {
                 "confidence", 0.0, "engine", "vosk", "message", "语音会话不存在或已超时"));
         MockMultipartFile chunk = new MockMultipartFile(
             "audio", "voice_fixture_16k_mono.pcm", "audio/pcm", new byte[] {0, 0, 0, 0});
-        mockMvc.perform(multipart("/api/vr/speech/stream/chunk")
+        mockMvc.perform(multipart("/vr/speech/stream/chunk")
                 .file(chunk)
                 .param("sessionId", "expired-session")
                 .param("studentId", "voice-student")

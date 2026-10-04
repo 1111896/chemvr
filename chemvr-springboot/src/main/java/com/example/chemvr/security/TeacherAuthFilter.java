@@ -47,11 +47,12 @@ public class TeacherAuthFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path.equals("/api/teacher/login")
+        return path.equals("/api/v1/teacher/login")
+                || path.equals("/teacher/login")
                 || path.equals("/error")
                 || path.startsWith("/h2-console")
                 || path.startsWith("/assets")
-                || !path.startsWith("/api/");
+                || !(path.startsWith("/api/v1/") || path.startsWith("/teacher/") || path.startsWith("/vr/"));
     }
 
     @Override
@@ -64,7 +65,7 @@ public class TeacherAuthFilter extends OncePerRequestFilter {
         }
 
         String path = request.getRequestURI();
-        if (path.startsWith("/api/vr/")) {
+        if (path.startsWith("/api/v1/vr/") || path.startsWith("/vr/")) {
             if (!vrToken.isEmpty()) {
                 String provided = request.getHeader("X-VR-Token");
                 if (provided == null || !MessageDigest.isEqual(
@@ -78,7 +79,7 @@ public class TeacherAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (path.startsWith("/api/teacher/")) {
+        if (path.startsWith("/api/v1/teacher/") || path.startsWith("/teacher/")) {
             String token = bearerToken(request);
             if (token == null) {
                 token = request.getParameter("token");

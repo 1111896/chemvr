@@ -71,11 +71,11 @@ namespace ChemistryLab.AI
         public bool enableLocalRecognition = false;
         public bool enableBackendRecognition = true;
         public bool enableVoskBackend = true;
-        public string backendEndpoint = "http://localhost:8080/api/vr/speech/recognize";
-        public string voskEndpoint = "http://localhost:8080/api/vr/speech/recognize";
-        public string voskStreamStartEndpoint = "http://localhost:8080/api/vr/speech/stream/start";
-        public string voskStreamChunkEndpoint = "http://localhost:8080/api/vr/speech/stream/chunk";
-        public string voskStreamEndEndpoint = "http://localhost:8080/api/vr/speech/stream/end";
+        public string backendEndpoint = "http://localhost:8080/api/v1/vr/speech/recognize";
+        public string voskEndpoint = "http://localhost:8080/api/v1/vr/speech/recognize";
+        public string voskStreamStartEndpoint = "http://localhost:8080/api/v1/vr/speech/stream/start";
+        public string voskStreamChunkEndpoint = "http://localhost:8080/api/v1/vr/speech/stream/chunk";
+        public string voskStreamEndEndpoint = "http://localhost:8080/api/v1/vr/speech/stream/end";
         public float recordingMaxLength = 10f;
         public float silenceThreshold = 0.01f;
         public float silenceTimeout = 2f;
@@ -520,7 +520,7 @@ namespace ChemistryLab.AI
 
                 if (generation != recordingGeneration || !isRecording)
                 {
-                    TryCloseAbandonedVoskSession(www.result == UnityWebRequest.Result.Success ? www.downloadHandler.text : "");
+                    TryCloseAbandonedVoskSession(www.result == UnityWebRequest.Result.Success ? ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text) : "");
                     isProcessing = false;
                     yield break;
                 }
@@ -529,7 +529,7 @@ namespace ChemistryLab.AI
                 {
                     try
                     {
-                        var resp = JsonUtility.FromJson<VoskStreamStartResponse>(www.downloadHandler.text);
+                        var resp = JsonUtility.FromJson<VoskStreamStartResponse>(ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text));
                         if ("STARTED".Equals(resp.status))
                         {
                             voskSessionId = resp.sessionId;
@@ -622,7 +622,7 @@ namespace ChemistryLab.AI
                 if (!showPartial) yield break;
                 try
                 {
-                    var partialResp = JsonUtility.FromJson<VoskPartialResponse>(www.downloadHandler.text);
+                    var partialResp = JsonUtility.FromJson<VoskPartialResponse>(ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text));
                     if ("PARTIAL".Equals(partialResp.status) && !string.IsNullOrEmpty(partialResp.text))
                     {
                         accumulatedText = partialResp.text;
@@ -681,7 +681,7 @@ namespace ChemistryLab.AI
                 www.timeout = 10;
                 yield return www.SendWebRequest();
                 requestSucceeded = www.result == UnityWebRequest.Result.Success;
-                responseBody = www.downloadHandler != null ? www.downloadHandler.text : "";
+                responseBody = www.downloadHandler != null ? ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text) : "";
                 requestError = www.error;
             }
 
@@ -769,7 +769,7 @@ namespace ChemistryLab.AI
                 {
                     try
                     {
-                        var response = JsonUtility.FromJson<VoskRecognizeResponse>(www.downloadHandler.text);
+                        var response = JsonUtility.FromJson<VoskRecognizeResponse>(ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text));
                         string text = response.text;
                         float confidence = response.confidence;
 
@@ -923,7 +923,7 @@ namespace ChemistryLab.AI
                 {
                     try
                     {
-                        string responseJson = www.downloadHandler.text;
+                        string responseJson = ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text);
                         var response = JsonUtility.FromJson<BackendVoiceResponse>(responseJson);
 
                         VoiceRecognitionResult result = new VoiceRecognitionResult

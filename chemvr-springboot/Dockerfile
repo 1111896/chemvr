@@ -1,4 +1,4 @@
-# ChemVR Java 业务服务（多阶段构建：Maven 编译 → JRE 运行）
+# ChemVR Java 业务服务（多阶段构建：Maven 编译 → Alpine JRE 运行，镜像 ~180MB）
 # Build context: ./chemvr-springboot
 
 # ---- 构建阶段 ----
@@ -13,15 +13,14 @@ RUN mvn -B -q dependency:go-offline
 COPY src ./src
 RUN mvn -B -q clean package -DskipTests
 
-# ---- 运行阶段 ----
-FROM eclipse-temurin:17-jre
+# ---- 运行阶段（Alpine 精简 JRE，比标准 jre 小约 40%） ----
+FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 
-# 非 root 用户运行
-RUN groupadd -r chemvr && useradd -r -g chemvr chemvr
+# 非 root 用户（Alpine 用 addgroup/adduser）
+RUN addgroup -S chemvr && adduser -S -G chemvr chemvr
 
 # SkyWalking Java Agent（可选链路追踪；通过 JAVA_OPTS 启用，未设置时不影响启动）
-# 解压到 /opt/skywalking-agent，compose 可观测 profile 会注入 -javaagent
 ADD https://archive.apache.org/dist/skywalking/java-agent/8.16.0/apache-skywalking-java-agent-8.16.0.tgz /opt/sw-agent.tgz
 RUN tar -xzf /opt/sw-agent.tgz -C /opt/ && rm /opt/sw-agent.tgz && chmod -R go+rX /opt/skywalking-agent
 

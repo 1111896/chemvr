@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -85,11 +85,11 @@ namespace ChemistryLab.AI
             else Destroy(gameObject);
 
             AppConfig config = AppConfig.Load();
-            if (visionUploadEndpoint == "http://localhost:8080/api/vr/vision/upload")
+            if (visionUploadEndpoint == "http://localhost:8080/api/v1/vr/vision/upload")
                 visionUploadEndpoint = config.VisionUploadUrl;
-            if (opencvAnalyzeEndpoint == "http://localhost:8080/api/vr/vision/analyze")
+            if (opencvAnalyzeEndpoint == "http://localhost:8080/api/v1/vr/vision/analyze")
                 opencvAnalyzeEndpoint = config.VisionAnalyzeUrl;
-            if (opencvFrameEndpoint == "http://localhost:8080/api/vr/vision/frame")
+            if (opencvFrameEndpoint == "http://localhost:8080/api/v1/vr/vision/frame")
                 opencvFrameEndpoint = config.VisionFrameUrl;
         }
 
@@ -113,9 +113,9 @@ namespace ChemistryLab.AI
         public int maxDetectionHistory = 50;
 
         [Header("Backend Integration")]
-        public string visionUploadEndpoint = "http://localhost:8080/api/vr/vision/upload";
-        public string opencvAnalyzeEndpoint = "http://localhost:8080/api/vr/vision/analyze";
-        public string opencvFrameEndpoint = "http://localhost:8080/api/vr/vision/frame";
+        public string visionUploadEndpoint = "http://localhost:8080/api/v1/vr/vision/upload";
+        public string opencvAnalyzeEndpoint = "http://localhost:8080/api/v1/vr/vision/analyze";
+        public string opencvFrameEndpoint = "http://localhost:8080/api/v1/vr/vision/frame";
         public float uploadInterval = 2f;
         public bool enableOpenCVBackend = true;
         public float opencvAnalyzeInterval = 5f;
@@ -904,7 +904,7 @@ namespace ChemistryLab.AI
                 {
                     try
                     {
-                        var resp = JsonUtility.FromJson<OpenCVFrameResponse>(www.downloadHandler.text);
+                        var resp = JsonUtility.FromJson<OpenCVFrameResponse>(ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text));
                         ProcessOpenCVResponse(resp);
                     }
                     catch (Exception e)
@@ -994,7 +994,7 @@ namespace ChemistryLab.AI
                     {
                         try
                         {
-                            var resp = JsonUtility.FromJson<OpenCVAnalyzeResponse>(www.downloadHandler.text);
+                            var resp = JsonUtility.FromJson<OpenCVAnalyzeResponse>(ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text));
                             ProcessOpenCVAnalyzeResponse(resp);
                         }
                         catch (Exception e)

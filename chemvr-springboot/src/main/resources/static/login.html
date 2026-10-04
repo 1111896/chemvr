@@ -68,7 +68,7 @@
             // 已持有 token：先探测是否仍有效，有效则直接进入
             var token = window.ChemVRAuth.getToken();
             if (token) {
-                fetch('/api/teacher/auth/status', { cache: 'no-store' })
+                fetch('/api/v1/teacher/auth/status', { cache: 'no-store' })
                     .then(function (r) { return r.json(); })
                     .then(function (d) {
                         if (d && d.authenticated) { location.replace(next); }
@@ -87,7 +87,7 @@
                     password: document.getElementById('password').value
                 };
 
-                fetch('/api/teacher/login', {
+                fetch('/api/v1/teacher/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)

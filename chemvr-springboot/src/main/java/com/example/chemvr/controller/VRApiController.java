@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/vr")
+@RequestMapping("/vr")
 @RateLimiter(name = "vrApi")
 public class VRApiController {
     private final DangerMonitorService monitorService;
@@ -357,6 +357,7 @@ public class VRApiController {
             @RequestParam(value = "studentId", defaultValue = "unknown") String studentId,
             @RequestParam(value = "experimentId", defaultValue = "") String experimentId,
             @RequestParam(value = "runId", defaultValue = "") String runId) {
+        validateAudio(audioFile);
         try {
             byte[] audioData = audioFile.getBytes();
             Map<String, Object> result = mutableCopy(voskSpeechService.recognizeAudio(audioData, sampleRate, studentId));
@@ -391,6 +392,7 @@ public class VRApiController {
             @RequestParam(value = "studentId", defaultValue = "unknown") String studentId,
             @RequestParam(value = "experimentId", defaultValue = "") String experimentId,
             @RequestParam(value = "runId", defaultValue = "") String runId) {
+        validateAudio(audioChunk);
         try {
             byte[] chunkData = audioChunk.getBytes();
             Map<String, Object> result = mutableCopy(voskSpeechService.processStreamingChunk(sessionId, chunkData));
@@ -425,6 +427,7 @@ public class VRApiController {
             @RequestParam(value = "handX", required = false) Double handX,
             @RequestParam(value = "handY", required = false) Double handY,
             @RequestParam(value = "handZ", required = false) Double handZ) {
+        validateImage(imageFile);
         try {
             byte[] imageData = imageFile.getBytes();
             Map<String, Object> context = new java.util.HashMap<>();
@@ -530,6 +533,34 @@ public class VRApiController {
     }
 
     /** Normalize optional multipart/JSON metadata without throwing on nulls. */
+    private static final java.util.Set<String> ALLOWED_AUDIO_TYPES = java.util.Set.of(
+            "audio/wav", "audio/x-wav", "audio/webm", "audio/ogg", "audio/mpeg",
+            "audio/mp4", "audio/aac", "audio/pcm", "audio/x-pcm", "application/octet-stream");
+    private static final java.util.Set<String> ALLOWED_IMAGE_TYPES = java.util.Set.of(
+            "image/jpeg", "image/png", "image/webp", "image/bmp", "application/octet-stream");
+    private static final long MAX_AUDIO_BYTES = 10 * 1024 * 1024;  // 10MB
+    private static final long MAX_IMAGE_BYTES = 10 * 1024 * 1024;  // 10MB
+
+    private void validateAudio(org.springframework.web.multipart.MultipartFile file) {
+        if (file == null || file.isEmpty())
+            throw new IllegalArgumentException("音频文件不能为空");
+        String ct = file.getContentType();
+        if (ct == null || !ALLOWED_AUDIO_TYPES.contains(ct.toLowerCase()))
+            throw new IllegalArgumentException("不支持的音频格式: " + ct + "（允许 wav/webm/ogg/mp3/m4a/aac）");
+        if (file.getSize() > MAX_AUDIO_BYTES)
+            throw new IllegalArgumentException("音频文件过大: " + file.getSize() + " bytes（上限 10MB）");
+    }
+
+    private void validateImage(org.springframework.web.multipart.MultipartFile file) {
+        if (file == null || file.isEmpty())
+            throw new IllegalArgumentException("图片文件不能为空");
+        String ct = file.getContentType();
+        if (ct == null || !ALLOWED_IMAGE_TYPES.contains(ct.toLowerCase()))
+            throw new IllegalArgumentException("不支持的图片格式: " + ct + "（允许 jpg/png/webp/bmp）");
+        if (file.getSize() > MAX_IMAGE_BYTES)
+            throw new IllegalArgumentException("图片文件过大: " + file.getSize() + " bytes（上限 10MB）");
+    }
+
     private String textValue(Object value, String fallback) {
         if (value == null) return fallback;
         String text = String.valueOf(value).trim();

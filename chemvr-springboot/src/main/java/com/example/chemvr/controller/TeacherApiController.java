@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 @RestController
-@RequestMapping("/api/teacher")
+@RequestMapping("/teacher")
 public class TeacherApiController {
     private final StatisticsService statisticsService;
     private final ExperimentLogService logService;

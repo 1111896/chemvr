@@ -410,7 +410,7 @@
   /* ---------- 数据获取 ---------- */
   async function fetchRealtime() {
     try {
-      const r = await fetch('/api/teacher/realtime');
+      const r = await fetch('/api/v1/teacher/realtime');
       if (!r.ok) { setConn(false, '后台未响应 (' + r.status + ')'); return offlineSnapshot(); }
       const data = await r.json();
       setConn(true);
@@ -466,7 +466,7 @@
   function connectStream() {
     if (!window.EventSource) { setConn(false, '浏览器不支持实时流 · 轮询兜底'); return; }
     if (state.source) state.source.close();
-    const s = new EventSource('/api/teacher/realtime/stream?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''));
+    const s = new EventSource('/api/v1/teacher/realtime/stream?token=' + encodeURIComponent(window.ChemVRAuth.getToken() || ''));
     state.source = s;
     s.onopen = () => setConn(true, 'SSE 实时连接');
     s.onmessage = () => poll();

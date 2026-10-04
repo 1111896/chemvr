@@ -40,7 +40,7 @@ namespace ChemistryLab.AI
 
         [Header("API Config")]
         [SerializeField] private AppConfig config;
-        public string qaEndpoint { get => _qaEp ?? config?.QaUrl ?? "http://localhost:8080/api/vr/qa"; set => _qaEp = value; } private string _qaEp;
+        public string qaEndpoint { get => _qaEp ?? config?.QaUrl ?? "http://localhost:8080/api/v1/vr/qa"; set => _qaEp = value; } private string _qaEp;
         public string studentId { get => _qasid ?? config?.studentId ?? "student_01"; set => _qasid = value; } private string _qasid;
 
         public event Action<string> OnAnswerReceived;
@@ -113,7 +113,7 @@ namespace ChemistryLab.AI
             if (www.result == UnityWebRequest.Result.Success)
             {
                 string backendAnswer = "";
-                try { var parsed = JsonUtility.FromJson<QAResponse>(www.downloadHandler.text); backendAnswer = parsed != null ? parsed.answer : ""; } catch { backendAnswer = ""; }
+                try { var parsed = JsonUtility.FromJson<QAResponse>(ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text)); backendAnswer = parsed != null ? parsed.answer : ""; } catch { backendAnswer = ""; }
                 if (!string.IsNullOrWhiteSpace(backendAnswer)) Display(backendAnswer);
                 else Display(!string.IsNullOrEmpty(localAnswer) ? localAnswer : GetFallbackAnswer(question));
             }
