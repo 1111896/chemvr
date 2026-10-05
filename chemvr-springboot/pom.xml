@@ -95,6 +95,16 @@
             <artifactId>resilience4j-spring-boot3</artifactId>
             <version>2.2.0</version>
         </dependency>
+        <!-- BCrypt 密码加密（仅用 crypto 模块，不引入完整 Spring Security） -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+        <!-- AOP：操作审计日志切面 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
         <!-- Swagger/OpenAPI 3 接口文档（/swagger-ui.html） -->
         <dependency>
             <groupId>org.springdoc</groupId>
@@ -106,10 +116,6 @@
             <groupId>net.logstash.logback</groupId>
             <artifactId>logstash-logback-encoder</artifactId>
             <version>7.4</version>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
         </dependency>
         <!-- Redis 缓存（生产 compose 提供；dev 无 Redis 时自动用本地 Caffeine 降级） -->
         <dependency>

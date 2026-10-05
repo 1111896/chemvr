@@ -4,6 +4,7 @@ import com.example.chemvr.security.AuthTokenService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -16,8 +17,10 @@ import java.util.Map;
 /**
  * 教师端登录与鉴权状态。
  *
- * <p>默认账号密码从 {@code chemvr.security.username/password} 读取；
- * {@code chemvr.security.demo-mode=true} 时过滤器放行，但登录接口仍可用（返回 token 供后续切换）。</p>
+ * <p>密码使用 BCrypt 哈希比对（不再明文）；配置 {@code chemvr.security.password}
+ * 支持明文（启动时自动哈希）或 BCrypt 哈希值（{@code $2a$} 开头直接使用）。
+ * 双 Token 机制：登录返回 accessToken(12h) + refreshToken(7d)，
+ * /auth/refresh 用 refreshToken 换取新 accessToken。</p>
  */
 @RestController
 @RequestMapping("/teacher")
@@ -25,8 +28,9 @@ public class TeacherAuthController {
 
     private final AuthTokenService tokenService;
     private final String expectedUsername;
-    private final String expectedPassword;
+    private final String passwordHash;
     private final boolean demoMode;
+    private static final BCryptPasswordEncoder BCRYPT = new BCryptPasswordEncoder();
 
     public TeacherAuthController(
             AuthTokenService tokenService,
@@ -35,7 +39,9 @@ public class TeacherAuthController {
             @Value("${chemvr.security.demo-mode:true}") boolean demoMode) {
         this.tokenService = tokenService;
         this.expectedUsername = expectedUsername;
-        this.expectedPassword = expectedPassword;
+        // 配置密码已是 BCrypt 哈希（$2a$/$2b$/$2y$ 开头）则直接使用，否则明文启动时哈希
+        this.passwordHash = (expectedPassword != null && expectedPassword.startsWith("$2"))
+                ? expectedPassword : BCRYPT.encode(expectedPassword);
         this.demoMode = demoMode;
     }
 
@@ -44,19 +50,45 @@ public class TeacherAuthController {
         String username = body == null ? null : body.get("username");
         String password = body == null ? null : body.get("password");
         if (username == null || password == null
-                || !expectedUsername.equals(username) || !expectedPassword.equals(password)) {
+                || !expectedUsername.equals(username)
+                || !BCRYPT.matches(password, passwordHash)) {
             Map<String, Object> error = new LinkedHashMap<>();
             error.put("status", "ERROR");
             error.put("message", "用户名或密码错误");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
         }
-        String token = tokenService.issue(username);
+        String accessToken = tokenService.issue(username);
+        String refreshToken = tokenService.issueRefresh(username);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("status", "OK");
-        result.put("token", token);
+        result.put("token", accessToken);
+        result.put("accessToken", accessToken);
+        result.put("refreshToken", refreshToken);
         result.put("username", username);
         result.put("expiresInHours", tokenService.getTtlSeconds() / 3600L);
+        result.put("refreshExpiresInHours", tokenService.getRefreshTtlSeconds() / 3600L);
         result.put("demoMode", demoMode);
+        return ResponseEntity.ok(result);
+    }
+
+    /** Refresh Token 换取新 Access Token。 */
+    @PostMapping("/auth/refresh")
+    public ResponseEntity<Map<String, Object>> refresh(@RequestBody Map<String, String> body) {
+        String refreshToken = body == null ? null : body.get("refreshToken");
+        String username = tokenService.verifyRefresh(refreshToken);
+        if (username == null) {
+            Map<String, Object> error = new LinkedHashMap<>();
+            error.put("status", "ERROR");
+            error.put("message", "refresh token 无效或已过期");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+        }
+        String newAccessToken = tokenService.issue(username);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "OK");
+        result.put("token", newAccessToken);
+        result.put("accessToken", newAccessToken);
+        result.put("username", username);
+        result.put("expiresInHours", tokenService.getTtlSeconds() / 3600L);
         return ResponseEntity.ok(result);
     }
 

@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class AuthTokenServiceTest {
 
     private AuthTokenService newService(String secret, long ttlHours) {
-        return new AuthTokenService(secret, ttlHours);
+        return new AuthTokenService(secret, ttlHours, 168);
     }
 
     @Test

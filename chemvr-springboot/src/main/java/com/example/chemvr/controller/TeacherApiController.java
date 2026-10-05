@@ -30,6 +30,7 @@ public class TeacherApiController {
     private final DemoDataService demoDataService;
     private final ProgressTrackingService progressTrackingService;
     private final com.example.chemvr.service.RealtimeEventService realtimeEventService;
+    private final com.example.chemvr.repository.AuditLogRepository auditLogRepository;
 
     /** 学生学号脱敏开关（生产环境建议 true；演示/评审默认 false 便于查看完整学号） */
     @org.springframework.beans.factory.annotation.Value("${chemvr.security.mask-student-ids:false}")
@@ -39,7 +40,8 @@ public class TeacherApiController {
                                 ChemVRService chemVRService, QALogService qaLogService,
                                 SmartQAService smartQAService, DemoDataService demoDataService,
                                 ProgressTrackingService progressTrackingService,
-                                com.example.chemvr.service.RealtimeEventService realtimeEventService) {
+                                com.example.chemvr.service.RealtimeEventService realtimeEventService,
+                                com.example.chemvr.repository.AuditLogRepository auditLogRepository) {
         this.statisticsService = statisticsService;
         this.logService = logService;
         this.chemVRService = chemVRService;
@@ -48,6 +50,7 @@ public class TeacherApiController {
         this.demoDataService = demoDataService;
         this.progressTrackingService = progressTrackingService;
         this.realtimeEventService = realtimeEventService;
+        this.auditLogRepository = auditLogRepository;
     }
 
     @GetMapping("/dangerStats")
@@ -570,6 +573,7 @@ public class TeacherApiController {
         return ResponseEntity.ok(demoDataService.seedDemoData(days, clear));
     }
 
+    @com.example.chemvr.common.AuditLog(action = "导出成绩", detail = "导出学生成绩CSV")
     @GetMapping(value = "/export/scores", produces = "text/csv;charset=UTF-8")
     public ResponseEntity<String> exportScores() {
         StringBuilder csv = new StringBuilder("\uFEFF");
@@ -592,6 +596,7 @@ public class TeacherApiController {
         return csvResponse("chemvr_scores.csv", csv.toString());
     }
 
+    @com.example.chemvr.common.AuditLog(action = "导出日志", detail = "导出实验操作日志CSV")
     @GetMapping(value = "/export/logs", produces = "text/csv;charset=UTF-8")
     public ResponseEntity<String> exportLogs() {
         StringBuilder csv = new StringBuilder("\uFEFF");
@@ -677,5 +682,24 @@ public class TeacherApiController {
         analysis.put("recommendations", recommendations);
         
         return ResponseEntity.ok(analysis);
+    }
+
+    // ==================== 操作审计日志查询 ====================
+
+    /** 分页查询操作审计日志。 */
+    @GetMapping("/audit/logs")
+    public Map<String, Object> getAuditLogs(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        org.springframework.data.domain.Page<com.example.chemvr.model.AuditLog> p =
+                auditLogRepository.findByOrderByCreatedAtDesc(
+                        org.springframework.data.domain.PageRequest.of(page, size));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("content", p.getContent());
+        result.put("totalElements", p.getTotalElements());
+        result.put("totalPages", p.getTotalPages());
+        result.put("page", p.getNumber());
+        result.put("size", p.getSize());
+        return result;
     }
 }
