@@ -96,6 +96,9 @@
                     .then(function (res) {
                         if (res.ok && res.data && res.data.token) {
                             window.ChemVRAuth.setToken(res.data.token);
+                            if (res.data.refreshToken) {
+                                window.ChemVRAuth.setRefreshToken(res.data.refreshToken);
+                            }
                             location.replace(next);
                         } else {
                             showError((res.data && res.data.message) || '登录失败，请检查账号密码');
