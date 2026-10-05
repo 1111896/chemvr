@@ -28,7 +28,7 @@ public class TeacherAuthController {
 
     private final AuthTokenService tokenService;
     private final String expectedUsername;
-    private final String passwordHash;
+    private volatile String passwordHash;
     private final boolean demoMode;
     private static final BCryptPasswordEncoder BCRYPT = new BCryptPasswordEncoder();
 
@@ -98,6 +98,36 @@ public class TeacherAuthController {
         result.put("status", "OK");
         result.put("demoMode", demoMode);
         result.put("authenticated", request.getAttribute("auth.username") != null);
+        return ResponseEntity.ok(result);
+    }
+
+    /**
+     * 修改教师密码：校验旧密码（BCrypt），更新为新密码哈希。
+     * 需要已登录（携带有效 access token），新密码长度至少 6 位。
+     */
+    @com.example.chemvr.common.AuditLog(action = "修改密码", detail = "教师修改登录密码")
+    @PostMapping("/auth/change-password")
+    public ResponseEntity<Map<String, Object>> changePassword(
+            @RequestBody Map<String, String> body,
+            jakarta.servlet.http.HttpServletRequest request) {
+        String oldPassword = body == null ? null : body.get("oldPassword");
+        String newPassword = body == null ? null : body.get("newPassword");
+        if (oldPassword == null || newPassword == null || newPassword.length() < 6) {
+            Map<String, Object> error = new LinkedHashMap<>();
+            error.put("status", "ERROR");
+            error.put("message", "新密码长度至少 6 位");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+        }
+        if (!BCRYPT.matches(oldPassword, passwordHash)) {
+            Map<String, Object> error = new LinkedHashMap<>();
+            error.put("status", "ERROR");
+            error.put("message", "旧密码错误");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+        }
+        this.passwordHash = BCRYPT.encode(newPassword);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "OK");
+        result.put("message", "密码修改成功，请使用新密码重新登录");
         return ResponseEntity.ok(result);
     }
 }

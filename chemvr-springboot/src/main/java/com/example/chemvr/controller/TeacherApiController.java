@@ -21,6 +21,7 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/teacher")
+@io.github.resilience4j.ratelimiter.annotation.RateLimiter(name = "teacherApi")
 public class TeacherApiController {
     private final StatisticsService statisticsService;
     private final ExperimentLogService logService;
@@ -566,6 +567,7 @@ public class TeacherApiController {
         return ResponseEntity.ok(statisticsService.getTrends(days));
     }
 
+    @com.example.chemvr.common.AuditLog(action = "生成演示数据", detail = "生成/重置演示数据")
     @PostMapping("/demo/seed")
     public ResponseEntity<Map<String, Object>> seedDemoData(
             @RequestParam(defaultValue = "7") int days,
