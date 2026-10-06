@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.bind.annotation.*;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -22,6 +23,7 @@ import java.util.*;
 @RestController
 @RequestMapping("/teacher")
 @io.github.resilience4j.ratelimiter.annotation.RateLimiter(name = "teacherApi")
+@Tag(name = "教师端管理", description = "实验/学生/成绩/日志/危险操作/AI问答/统计分析/CSV导出/审计日志/SSE实时推送")
 public class TeacherApiController {
     private final StatisticsService statisticsService;
     private final ExperimentLogService logService;

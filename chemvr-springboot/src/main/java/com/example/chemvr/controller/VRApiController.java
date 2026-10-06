@@ -5,6 +5,7 @@ import com.example.chemvr.model.ExperimentLogEntity;
 import com.example.chemvr.model.ScoreRecord;
 import com.example.chemvr.service.*;
 import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -17,6 +18,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/vr")
 @RateLimiter(name = "vrApi")
+@Tag(name = "VR端接口", description = "VR客户端实验数据上报、语音/图像AI识别、成绩提交等接口")
 public class VRApiController {
     private final DangerMonitorService monitorService;
     private final ExperimentLogService logService;

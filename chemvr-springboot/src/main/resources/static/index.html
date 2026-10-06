@@ -74,6 +74,9 @@
                 <a href="#" onclick="showTab('autonomous')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors" id="nav-autonomous">
                     <i data-lucide="graduation-cap" class="w-5 h-5 text-indigo-400"></i> 自主学习
                 </a>
+                <a href="#" onclick="showTab('audit')" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors" id="nav-audit">
+                    <i data-lucide="file-lock-2" class="w-5 h-5 text-rose-400"></i> 审计日志
+                </a>
             </nav>
             <div class="p-6 mt-auto border-t border-slate-800">
                 <div class="flex items-center gap-2 mb-2">
@@ -108,6 +111,9 @@
                     </button>
                     <button onclick="window.open('/monitor.html','_blank')" class="flex items-center gap-2 px-3 py-2 text-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors">
                         <i data-lucide="activity" class="w-4 h-4"></i> 系统监控
+                    </button>
+                    <button onclick="showChangePasswordModal()" class="flex items-center gap-2 px-3 py-2 text-sm bg-amber-600 hover:bg-amber-700 text-white rounded-lg transition-colors">
+                        <i data-lucide="key-round" class="w-4 h-4"></i> 修改密码
                     </button>
                     <button onclick="refreshCurrentTab()" class="flex items-center gap-2 px-3 py-2 text-sm bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
                         <i data-lucide="refresh-cw" class="w-4 h-4"></i> 刷新
@@ -511,6 +517,48 @@
                         <div id="student-report-content"></div>
                     </div>
                 </section>
+
+                <section id="tab-audit" class="hidden space-y-6 fade-in">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <h2 class="text-2xl font-bold">操作审计日志</h2>
+                            <p class="text-slate-500 mt-1">追踪教师端所有操作行为，满足安全合规要求</p>
+                        </div>
+                        <button onclick="loadAuditLogs()" class="flex items-center gap-2 px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i> 刷新
+                        </button>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <div class="flex gap-4 mb-4 items-center">
+                            <input id="audit-username" class="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 w-48" placeholder="按操作人筛选">
+                            <span id="audit-total" class="text-sm text-slate-500"></span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead>
+                                    <tr class="border-b border-slate-200 text-left text-slate-500">
+                                        <th class="pb-3 font-medium">ID</th>
+                                        <th class="pb-3 font-medium">操作人</th>
+                                        <th class="pb-3 font-medium">动作</th>
+                                        <th class="pb-3 font-medium">详情</th>
+                                        <th class="pb-3 font-medium">IP地址</th>
+                                        <th class="pb-3 font-medium">时间</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="audit-tbody">
+                                    <tr><td colspan="6" class="py-8 text-center text-slate-400 italic">加载中...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="flex justify-between items-center mt-4">
+                            <span id="audit-page-info" class="text-sm text-slate-500"></span>
+                            <div class="flex gap-2">
+                                <button onclick="auditPrevPage()" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors">上一页</button>
+                                <button onclick="auditNextPage()" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors">下一页</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
             </div>
         </main>
     </div>
@@ -518,6 +566,34 @@
     <div id="modal-overlay" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center" onclick="closeModal()">
         <div class="bg-white rounded-2xl p-8 max-w-md w-full mx-4" onclick="event.stopPropagation()">
             <div id="modal-content"></div>
+        </div>
+    </div>
+
+    <!-- 修改密码弹窗 -->
+    <div id="changepwd-overlay" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center" onclick="closeChangePasswordModal()">
+        <div class="bg-white rounded-2xl p-8 max-w-md w-full mx-4" onclick="event.stopPropagation()">
+            <h3 class="text-xl font-bold mb-6 flex items-center gap-2">
+                <i data-lucide="key-round" class="w-5 h-5 text-amber-600"></i> 修改密码
+            </h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">当前密码</label>
+                    <input id="pwd-old" type="password" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="输入当前密码">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">新密码</label>
+                    <input id="pwd-new" type="password" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="至少6位">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">确认新密码</label>
+                    <input id="pwd-confirm" type="password" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="再次输入新密码">
+                </div>
+                <p id="pwd-error" class="text-sm text-red-600 hidden"></p>
+                <div class="flex gap-3 pt-2">
+                    <button onclick="submitChangePassword()" class="flex-1 bg-amber-600 hover:bg-amber-700 text-white py-2 rounded-lg transition-colors font-medium">确认修改</button>
+                    <button onclick="closeChangePasswordModal()" class="flex-1 bg-slate-100 hover:bg-slate-200 py-2 rounded-lg transition-colors">取消</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -763,7 +839,8 @@
             logs: ['操作日志', '全量回溯学生操作行为'],
             qa: ['知识库', '智能答疑系统知识条目'],
             analysis: ['AI分析', '基于AI的危险操作分析与教学建议'],
-            autonomous: ['自主学习', '管理学生自主学习模式与实验进度']
+            autonomous: ['自主学习', '管理学生自主学习模式与实验进度'],
+            audit: ['审计日志', '追踪教师端操作行为与安全事件']
         };
 
         function showTab(tabId) {
@@ -794,6 +871,7 @@
                 case 'qa': renderQA(state.data); break;
                 case 'analysis': renderAnalysis(state.data); break;
                 case 'autonomous': renderAutonomous(state.data); break;
+                case 'audit': loadAuditLogs(); break;
             }
             if (window.lucide) lucide.createIcons();
         }
@@ -1320,6 +1398,101 @@
 
         function closeModal() {
             document.getElementById('modal-overlay').classList.add('hidden');
+        }
+
+        // ---- 审计日志 ----
+        let auditPage = 0;
+        const AUDIT_SIZE = 20;
+
+        async function loadAuditLogs() {
+            const tbody = document.getElementById('audit-tbody');
+            const username = document.getElementById('audit-username').value.trim();
+            let url = '/api/v1/teacher/audit/logs?page=' + auditPage + '&size=' + AUDIT_SIZE;
+            if (username) url += '&username=' + encodeURIComponent(username);
+            try {
+                const resp = await fetch(url);
+                const data = await resp.json();
+                const logs = data.content || [];
+                document.getElementById('audit-total').textContent = '共 ' + (data.totalElements || 0) + ' 条';
+                document.getElementById('audit-page-info').textContent =
+                    '第 ' + (auditPage + 1) + ' / ' + (data.totalPages || 1) + ' 页';
+                if (logs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400 italic">暂无审计记录</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = logs.map(function (log) {
+                    return '<tr class="border-b border-slate-100 hover:bg-slate-50">' +
+                        '<td class="py-3 text-slate-400">' + escapeHtml(log.id) + '</td>' +
+                        '<td class="py-3 font-medium text-slate-700">' + escapeHtml(log.username || '-') + '</td>' +
+                        '<td class="py-3"><span class="px-2 py-1 bg-blue-50 text-blue-700 rounded text-xs font-medium">' + escapeHtml(log.action || '-') + '</span></td>' +
+                        '<td class="py-3 text-slate-600 max-w-xs truncate" title="' + escapeHtml(log.detail || '') + '">' + escapeHtml(log.detail || '-') + '</td>' +
+                        '<td class="py-3 text-slate-500 font-mono text-xs">' + escapeHtml(log.ipAddress || '-') + '</td>' +
+                        '<td class="py-3 text-slate-500 text-xs">' + escapeHtml(log.createdAt || '-') + '</td>' +
+                        '</tr>';
+                }).join('');
+                if (window.lucide) lucide.createIcons();
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-red-400">加载失败：' + escapeHtml(e.message) + '</td></tr>';
+            }
+        }
+
+        function auditPrevPage() {
+            if (auditPage > 0) { auditPage--; loadAuditLogs(); }
+        }
+        function auditNextPage() {
+            auditPage++; loadAuditLogs();
+        }
+
+        // ---- 修改密码 ----
+        function showChangePasswordModal() {
+            document.getElementById('pwd-old').value = '';
+            document.getElementById('pwd-new').value = '';
+            document.getElementById('pwd-confirm').value = '';
+            document.getElementById('pwd-error').classList.add('hidden');
+            document.getElementById('changepwd-overlay').classList.remove('hidden');
+        }
+        function closeChangePasswordModal() {
+            document.getElementById('changepwd-overlay').classList.add('hidden');
+        }
+        async function submitChangePassword() {
+            const oldPwd = document.getElementById('pwd-old').value;
+            const newPwd = document.getElementById('pwd-new').value;
+            const confirmPwd = document.getElementById('pwd-confirm').value;
+            const errEl = document.getElementById('pwd-error');
+            if (!oldPwd || !newPwd) {
+                errEl.textContent = '请填写当前密码和新密码';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (newPwd.length < 6) {
+                errEl.textContent = '新密码长度至少6位';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (newPwd !== confirmPwd) {
+                errEl.textContent = '两次输入的新密码不一致';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            try {
+                const resp = await fetch('/api/v1/teacher/auth/change-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ oldPassword: oldPwd, newPassword: newPwd })
+                });
+                const data = await resp.json();
+                if (resp.ok && (data.code === 200 || data.status === 'OK')) {
+                    closeChangePasswordModal();
+                    alert('密码修改成功，请使用新密码重新登录');
+                    window.ChemVRAuth.logout();
+                } else {
+                    errEl.textContent = data.message || data.error || '修改失败';
+                    errEl.classList.remove('hidden');
+                }
+            } catch (e) {
+                errEl.textContent = '网络错误：' + e.message;
+                errEl.classList.remove('hidden');
+            }
         }
 
         updateClock();
