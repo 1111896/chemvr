@@ -110,6 +110,7 @@ public class VRApiController {
         return ResponseEntity.ok(log.getFeedback() != null && !log.getFeedback().isEmpty() ? log.getFeedback() : "操作正常");
     }
 
+    @com.example.chemvr.common.Idempotent(interval = 5, message = "成绩已提交，请勿重复提交")
     @PostMapping("/submitScore")
     public ResponseEntity<Map<String, Object>> submitScore(@Valid @RequestBody ScoreSubmission submission) {
         ScoreRecord record = chemVRService.submitScore(submission);
@@ -202,6 +203,7 @@ public class VRApiController {
         return ResponseEntity.ok(statisticsService.getStudentStats(studentId));
     }
 
+    @com.example.chemvr.common.Idempotent(interval = 3, message = "危险事件已上报，请勿重复提交")
     @PostMapping("/danger/report")
     public ResponseEntity<Map<String, Object>> reportDangerEvent(@RequestBody Map<String, Object> body) {
         String studentId = textValue(body.get("studentId"), "unknown");
