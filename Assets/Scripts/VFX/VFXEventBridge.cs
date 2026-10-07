@@ -1,6 +1,7 @@
 using UnityEngine;
 using ChemistryLab;
 using ChemistryLab.AI;
+using ChemistryLab.Core;
 using ChemistryLab.VFX;
 
 namespace ChemistryLab.VFX
