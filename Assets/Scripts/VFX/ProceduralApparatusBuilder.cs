@@ -1,5 +1,7 @@
 using UnityEngine;
 using System.Collections.Generic;
+using ChemistryLab;
+using ChemistryLab.Interaction;
 
 namespace ChemistryLab.VFX
 {
