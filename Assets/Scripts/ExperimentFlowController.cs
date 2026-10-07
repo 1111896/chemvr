@@ -517,12 +517,34 @@ namespace ChemistryLab
             _apparatusManager?.LoadLayout(experiment.id);
             ShowCurrentStep();
             OnExperimentStarted?.Invoke(experiment.id);
+
+            // 自动完成第一步 inspect（检查器材）：VR中无明确交互触发，延迟1.5秒后自动判定
+            if (ActiveSteps.Count > 0 && ActiveSteps[0].requiredAction == "inspect")
+            {
+                StartCoroutine(AutoCompleteInspectStep());
+            }
         }
 
         public void SelectExperiment(int index)
         {
             if (index >= 0 && index < availableExperiments.Length)
                 SelectExperiment(availableExperiments[index]);
+        }
+
+        /// <summary>
+        /// 自动完成第一步 inspect（检查器材）：VR中无明确交互触发，
+        /// 延迟1.5秒后自动判定完成，避免学生卡在第一步。
+        /// </summary>
+        private System.Collections.IEnumerator AutoCompleteInspectStep()
+        {
+            yield return new WaitForSeconds(1.5f);
+            if (!IsExperimentActive || CurrentStepIndex != 0) yield break;
+            var step = ActiveSteps[0];
+            if (step != null && step.requiredAction == "inspect" && step.status != StepStatus.Completed)
+            {
+                Debug.Log("[ChemVR] 自动完成第一步：检查实验器材");
+                CompleteCurrentStep(100f);
+            }
         }
 
         #endregion
