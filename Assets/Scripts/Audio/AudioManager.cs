@@ -14,6 +14,8 @@ namespace ChemistryLab.Audio
         public SfxLibrary library;
         [Tooltip("AudioSource 池大小")]
         public int poolSize = 12;
+        [Tooltip("程序化音频生成器（无外部音频资源时自动兜底）")]
+        public ProceduralAudioGenerator proceduralAudio;
 
         const string MasterKey = "chemvr.audio.master";
         const string SfxKey = "chemvr.audio.sfx";
@@ -26,6 +28,7 @@ namespace ChemistryLab.Audio
 
         private AudioSource _ambientSource;
         private Coroutine _fadeRoutine;
+        private bool _proceduralWarned;
 
         public float MasterVolume { get; private set; } = 1f;
         public float SfxVolume { get; private set; } = 1f;
@@ -36,7 +39,46 @@ namespace ChemistryLab.Audio
             ServiceLocator.Register(this);
             LoadPrefs();
             InitPool();
+            EnsureProceduralAudio();
             StartAmbient();
+        }
+
+        private void EnsureProceduralAudio()
+        {
+            if (proceduralAudio == null)
+            {
+                proceduralAudio = GetComponent<ProceduralAudioGenerator>();
+                if (proceduralAudio == null)
+                {
+                    proceduralAudio = gameObject.AddComponent<ProceduralAudioGenerator>();
+                }
+            }
+        }
+
+        /// <summary>用程序化音频兜底（无外部资源时）</summary>
+        private void PlayProceduralFallback(Sfx sfx, Vector3 position, float vol)
+        {
+            if (proceduralAudio == null) return;
+            if (!_proceduralWarned)
+            {
+                _proceduralWarned = true;
+                Debug.Log("[ChemVR][Audio] 使用程序化音频兜底（无外部音频资源）");
+            }
+            switch (sfx)
+            {
+                case Sfx.PourLoop: proceduralAudio.PlayPour(); break;
+                case Sfx.Bubble: proceduralAudio.PlayBubble(); break;
+                case Sfx.GlassClink: proceduralAudio.PlayClick(); break;
+                case Sfx.HeatingLoop: proceduralAudio.PlayReaction(); break;
+                case Sfx.UiTap: proceduralAudio.PlayClick(); break;
+                case Sfx.WarningL1:
+                case Sfx.WarningL2:
+                case Sfx.WarningL3: proceduralAudio.PlayDangerWarning(); break;
+                case Sfx.ReactionBoom: proceduralAudio.PlayReaction(); break;
+                case Sfx.GasHiss: proceduralAudio.PlayReaction(); break;
+                case Sfx.Ignite: proceduralAudio.PlaySuccess(); break;
+                case Sfx.AmbientLab: /* 环境音不程序化生成 */ break;
+            }
         }
 
         void OnDestroy()
@@ -77,6 +119,7 @@ namespace ChemistryLab.Audio
             if (clip == null)
             {
                 LogMissingOnce(sfx);
+                PlayProceduralFallback(sfx, position, vol);
                 return;
             }
 
