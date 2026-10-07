@@ -15,6 +15,9 @@ public class SmartQAService {
     private static final Logger log = LoggerFactory.getLogger(SmartQAService.class);
     private final Map<String, KnowledgeEntry> knowledgeBase;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PythonAiClient pythonAiClient;
+
     private static class KnowledgeEntry {
         String answer;
         String formula;
@@ -582,6 +585,23 @@ public class SmartQAService {
         }
 
         String question = q.getQuestion().trim();
+
+        // 优先调用 Python AI 服务（LLM 大模型），失败降级到本地知识库
+        if (pythonAiClient != null && pythonAiClient.isAvailable()) {
+            String llmAnswer = pythonAiClient.askQuestion(
+                    question,
+                    q.getContext(),
+                    q.getStudentId(),
+                    q.getExperimentId(),
+                    q.getRunId()
+            );
+            if (llmAnswer != null && !llmAnswer.isBlank()) {
+                log.debug("LLM 答疑成功: question={}", question);
+                return new QAResponse(llmAnswer, true, "", List.of("AI大模型"), "");
+            }
+        }
+
+        // 本地知识库兜底
         KnowledgeEntry bestMatch = null;
         int bestScore = 0;
 
