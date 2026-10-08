@@ -41,9 +41,8 @@ namespace ChemistryLab.Chemistry
 
         private void OnLiquidChanged(LiquidContainer container)
         {
-            // 简化判定：含NaOH且不含酸 → 红色；含酸 → 无色
-            bool hasBase = container.type == LiquidType.SodiumHydroxide ||
-                           container.type == LiquidType.DiluteSulfuricAcid && container.pH > colorChangePH;
+            // 用液体类型判断酸碱性（LiquidContainer无pH字段）
+            bool hasBase = container.type == LiquidType.SodiumHydroxide;
             bool hasAcid = container.type == LiquidType.HydrochloricAcid ||
                            container.type == LiquidType.DiluteSulfuricAcid ||
                            container.type == LiquidType.ConcentratedSulfuricAcid;

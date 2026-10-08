@@ -218,7 +218,7 @@ namespace ChemistryLab.UI
 
         private static string ResolveCaptureDirectory()
         {
-            string[] args = Environment.GetCommandLineArgs();
+            string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (string.Equals(args[i], "-chemvr-capture-dir", StringComparison.OrdinalIgnoreCase) &&
@@ -233,7 +233,7 @@ namespace ChemistryLab.UI
 
         private static bool HasCaptureArgument()
         {
-            string[] args = Environment.GetCommandLineArgs();
+            string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
                 if (string.Equals(args[i], CaptureArgument, StringComparison.OrdinalIgnoreCase)) return true;
             return false;

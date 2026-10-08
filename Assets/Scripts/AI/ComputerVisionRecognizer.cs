@@ -227,7 +227,7 @@ namespace ChemistryLab.AI
 
         private static bool HasCaptureArgument()
         {
-            string[] args = Environment.GetCommandLineArgs();
+            string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
             {
                 if (string.Equals(args[i], "-chemvr-capture", StringComparison.OrdinalIgnoreCase))

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using ChemistryLab;
+using ChemistryLab.Core;
+using ChemistryLab.Stations;
 
 namespace ChemistryLab.UI
 {
@@ -244,6 +246,27 @@ namespace ChemistryLab.UI
                     if (!go.activeSelf) go.SetActive(true);
                 }
             }
+        }
+
+        /// <summary>恢复本次裁剪前所有受管对象的可见性</summary>
+        private void RestoreManagedVisibility()
+        {
+            foreach (var kvp in _visibilityBeforeStage)
+            {
+                if (kvp.Key != null && kvp.Key.activeSelf != kvp.Value)
+                    kvp.Key.SetActive(kvp.Value);
+            }
+            _visibilityBeforeStage.Clear();
+            _managed.Clear();
+        }
+
+        /// <summary>设置受管对象激活状态，并记录裁剪前的原始状态</summary>
+        private void SetManagedActive(GameObject go, bool active)
+        {
+            if (go == null) return;
+            if (!_visibilityBeforeStage.ContainsKey(go))
+                _visibilityBeforeStage[go] = go.activeSelf;
+            if (go.activeSelf != active) go.SetActive(active);
         }
 
         private static bool IsInStation(Transform t)
