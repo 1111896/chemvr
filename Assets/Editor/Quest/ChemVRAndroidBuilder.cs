@@ -120,7 +120,7 @@ namespace ChemistryLab.EditorTools
                 }
             }
             // 兜底：系统 JDK
-            string javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+            string javaHome = System.Environment.GetEnvironmentVariable("JAVA_HOME");
             if (!string.IsNullOrEmpty(javaHome) && System.IO.File.Exists(javaHome + "\\bin\\java.exe"))
                 return javaHome.Replace('\\', '/');
             return null;

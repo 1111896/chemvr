@@ -326,8 +326,8 @@ namespace ChemistryLab.EditorTools
                 instance.name = "Reagent_" + type;
                 LiquidContainer[] containers = instance.GetComponentsInChildren<LiquidContainer>(true);
                 LiquidContainer activeContainer = null;
-                foreach (LiquidContainer container in containers)
-                    if (container != null && container.type != LiquidType.None) { activeContainer = container; break; }
+                foreach (LiquidContainer c in containers)
+                    if (c != null && c.type != LiquidType.None) { activeContainer = c; break; }
                 if (activeContainer == null && containers.Length > 0) activeContainer = containers[containers.Length - 1];
                 if (activeContainer != null)
                 {
