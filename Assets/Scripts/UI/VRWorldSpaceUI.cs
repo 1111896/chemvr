@@ -86,6 +86,12 @@ namespace ChemistryLab.UI
         private string _lastPercentText;
         private string _lastStatusText;
         private string _lastExperimentText;
+        private bool _presentationInitialized;
+        private GameObject _workflowControls;
+        private Button _inspectControl;
+        private Button _hintControl;
+        private Button _menuControl;
+        private Button _resetControl;
 
         private void UpdateWorkflowNavigation()
         {
@@ -112,27 +118,19 @@ namespace ChemistryLab.UI
 
         private void Start()
         {
-            if (!IsXRDisplayActive())
-            {
-                if (mainCanvas != null) mainCanvas.gameObject.SetActive(false);
-                else if (mainPanel != null) mainPanel.SetActive(false);
-                enabled = false;
-                return;
-            }
-
-            SetupCanvas();
-            HideWarning();
-            HideInfo();
-            if (headerTitle) headerTitle.text = "CHEMVR LAB";
-            if (headerSubtitle) headerSubtitle.text = "精密化学实验 · VR 实训系统";
-            VRUIStyle.ApplyToRoot(mainCanvas != null ? mainCanvas.transform : transform);
-            _flow = ServiceLocator.Get<ExperimentFlowController>();
-            RefreshContainerCache();
-            PlayStateTransition(PresentationState.Idle);
+            TryInitializePresentation();
         }
 
         private void Update()
         {
+            // OpenXR may finish creating the display subsystem after scene
+            // load. Do not permanently disable the UI during that window.
+            if (!_presentationInitialized)
+            {
+                TryInitializePresentation();
+                if (!_presentationInitialized) return;
+            }
+
             if (followCamera) FollowActiveCamera();
             UpdateWorkflowNavigation();
             UpdateExperimentProgress();
@@ -143,8 +141,41 @@ namespace ChemistryLab.UI
             }
         }
 
+        private void TryInitializePresentation()
+        {
+            if (!IsXRDisplayActive())
+            {
+                if (_canvasGroup != null)
+                {
+                    _canvasGroup.alpha = 0f;
+                    _canvasGroup.interactable = false;
+                    _canvasGroup.blocksRaycasts = false;
+                }
+                return;
+            }
+
+            SetupCanvas();
+            if (_canvasGroup != null)
+            {
+                _canvasGroup.alpha = 1f;
+                _canvasGroup.interactable = true;
+                _canvasGroup.blocksRaycasts = true;
+            }
+            HideWarning();
+            HideInfo();
+            if (headerTitle) headerTitle.text = "CHEMVR LAB";
+            if (headerSubtitle) headerSubtitle.text = "精密化学实验 · VR 实训系统";
+            VRUIStyle.ApplyToRoot(mainCanvas != null ? mainCanvas.transform : transform);
+            _flow = ServiceLocator.Get<ExperimentFlowController>();
+            EnsureWorkflowControls();
+            RefreshContainerCache();
+            _presentationInitialized = true;
+            PlayStateTransition(PresentationState.Idle);
+        }
+
         private static bool IsXRDisplayActive()
         {
+            if (Application.platform == RuntimePlatform.Android) return true;
             if (!XRSettings.isDeviceActive) return false;
             var displays = new List<XRDisplaySubsystem>();
             SubsystemManager.GetSubsystems(displays);
@@ -200,6 +231,20 @@ namespace ChemistryLab.UI
                 ? $"STEP {_flow.CurrentStepIndex + 1:00}  /  {_flow.ActiveSteps.Count:00}"
                 : "SYSTEM READY";
             SetTextIfChanged(telemetryStatusText, status, ref _lastStatusText);
+            if (_workflowControls != null)
+            {
+                bool active = _flow.IsExperimentActive;
+                _workflowControls.SetActive(active);
+                if (_inspectControl != null)
+                {
+                    ExperimentStepData current = _flow.GetCurrentStepData();
+                    _inspectControl.gameObject.SetActive(active && current != null &&
+                        string.Equals(current.requiredAction, "inspect", System.StringComparison.OrdinalIgnoreCase));
+                }
+                if (_hintControl != null) _hintControl.gameObject.SetActive(active);
+                if (_resetControl != null) _resetControl.gameObject.SetActive(active);
+                if (_menuControl != null) _menuControl.gameObject.SetActive(active);
+            }
         }
 
         private void RefreshLiquidTelemetry()
@@ -246,6 +291,93 @@ namespace ChemistryLab.UI
             if (text == null || previous == value) return;
             text.text = value;
             previous = value;
+        }
+
+        private void EnsureWorkflowControls()
+        {
+            if (!ChemVRRuntimeFreeze.RuntimeVisualBackfillsEnabled) return;
+            if (_workflowControls != null || mainPanel == null) return;
+            Transform host = mainCanvas != null ? mainCanvas.transform : mainPanel.transform;
+            _workflowControls = new GameObject("VR Workflow Controls", typeof(RectTransform), typeof(Image));
+            _workflowControls.transform.SetParent(host, false);
+            RectTransform root = _workflowControls.GetComponent<RectTransform>();
+            root.anchorMin = new Vector2(0.5f, 0f);
+            root.anchorMax = new Vector2(0.5f, 0f);
+            root.pivot = new Vector2(0.5f, 0f);
+            root.anchoredPosition = new Vector2(0f, 24f);
+            root.sizeDelta = new Vector2(820f, 70f);
+            Image background = _workflowControls.GetComponent<Image>();
+            background.sprite = VRUIStyle.RoundedRect;
+            background.type = Image.Type.Sliced;
+            background.color = new Color(0.015f, 0.04f, 0.08f, 0.92f);
+
+            _inspectControl = CreateWorkflowButton("完成检查", new Vector2(-270f, 0f), CompleteInspection);
+            _hintControl = CreateWorkflowButton("提示", new Vector2(-90f, 0f), RequestHint);
+            _resetControl = CreateWorkflowButton("重置", new Vector2(90f, 0f), ResetExperiment);
+            _menuControl = CreateWorkflowButton("返回选择", new Vector2(270f, 0f), ReturnToSelection);
+            CanvasGroup controlsGroup = _workflowControls.AddComponent<CanvasGroup>();
+            controlsGroup.interactable = true;
+            controlsGroup.blocksRaycasts = true;
+            UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster raycaster = mainCanvas != null
+                ? mainCanvas.GetComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>()
+                : null;
+            if (raycaster == null && mainCanvas != null)
+                mainCanvas.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>();
+            _workflowControls.SetActive(false);
+        }
+
+        private Button CreateWorkflowButton(string label, Vector2 position, UnityEngine.Events.UnityAction action)
+        {
+            GameObject go = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(_workflowControls.transform, false);
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(156f, 42f);
+            Image image = go.GetComponent<Image>();
+            image.sprite = VRUIStyle.RoundedRect;
+            image.type = Image.Type.Sliced;
+            image.color = VRUIStyle.GlassPanelSoft;
+            Button button = go.GetComponent<Button>();
+            button.targetGraphic = image;
+            VRUIStyle.ApplyToButton(button);
+            button.onClick.AddListener(action);
+            GameObject textGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            textGo.transform.SetParent(go.transform, false);
+            RectTransform textRect = textGo.GetComponent<RectTransform>();
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = Vector2.zero;
+            textRect.offsetMax = Vector2.zero;
+            TextMeshProUGUI text = textGo.GetComponent<TextMeshProUGUI>();
+            text.font = VRUIStyle.GetValidFontAsset();
+            text.text = label;
+            text.fontSize = 15f;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            return button;
+        }
+
+        private void CompleteInspection()
+        {
+            (_flow ??= ServiceLocator.Get<ExperimentFlowController>())?.CompleteInspectionStep();
+        }
+
+        private void RequestHint()
+        {
+            (_flow ??= ServiceLocator.Get<ExperimentFlowController>())?.RequestHint();
+        }
+
+        private void ResetExperiment()
+        {
+            (_flow ??= ServiceLocator.Get<ExperimentFlowController>())?.RestartExperiment();
+        }
+
+        private void ReturnToSelection()
+        {
+            (_flow ??= ServiceLocator.Get<ExperimentFlowController>())?.ShowSelectionPanel();
         }
 
         public void UpdateLiquidInfo(LiquidContainer container)

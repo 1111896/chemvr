@@ -85,12 +85,33 @@ namespace ChemistryLab.AI
             else Destroy(gameObject);
 
             AppConfig config = AppConfig.Load();
-            if (visionUploadEndpoint == "http://localhost:8080/api/v1/vr/vision/upload")
+            // Scene-authored values may still contain the old `/api/vr` path,
+            // or localhost (which points back to Quest on a real headset).
+            // Keep explicit non-local custom endpoints, but centralize all
+            // default/legacy endpoints through AppConfig.
+            if (IsLegacyOrLocalEndpoint(visionUploadEndpoint))
                 visionUploadEndpoint = config.VisionUploadUrl;
-            if (opencvAnalyzeEndpoint == "http://localhost:8080/api/v1/vr/vision/analyze")
+            if (IsLegacyOrLocalEndpoint(opencvAnalyzeEndpoint))
                 opencvAnalyzeEndpoint = config.VisionAnalyzeUrl;
-            if (opencvFrameEndpoint == "http://localhost:8080/api/v1/vr/vision/frame")
+            if (IsLegacyOrLocalEndpoint(opencvFrameEndpoint))
                 opencvFrameEndpoint = config.VisionFrameUrl;
+
+            BackendConnectionProbe.EnsureExists();
+        }
+
+        private static bool IsLegacyOrLocalEndpoint(string endpoint)
+        {
+            if (string.IsNullOrWhiteSpace(endpoint)) return true;
+
+            string normalized = endpoint.Trim();
+            // `/api/vr` was used before Spring's version prefix was enabled.
+            if (normalized.IndexOf("/api/vr/", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+
+            if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri)) return true;
+            return uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                   uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+                   uri.Host.Equals("0.0.0.0", StringComparison.OrdinalIgnoreCase);
         }
 
         [Header("Detection Settings")]

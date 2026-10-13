@@ -37,10 +37,19 @@ namespace ChemistryLab.Interaction
         private PourReceiver _lockedReceiver;
         private float _receiverLockTimer;
         private PourReceiver _highlightedReceiver;
+        // Keep the authored receiver for the current flow step across a grab
+        // release. A measurement step changes an empty receiver from None to
+        // the poured liquid type, so a strict type filter would otherwise
+        // reject the same vessel on the next partial pour.
+        private LiquidContainer _stepTarget;
+        private PourReceiver _stepTargetReceiver;
+        private string _stepTargetRunId;
+        private string _stepTargetExperimentId;
+        private int _stepTargetIndex = -1;
 
         void Start()
         {
-            _container = GetComponent<LiquidContainer>();
+            _container = ResolvePrimaryContainer();
             _grabInteractable = GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
             if (pourEffect != null) pourEffect.Stop();
             _grabInteractable.selectEntered.AddListener(OnGrab);
@@ -52,6 +61,26 @@ namespace ChemistryLab.Interaction
                 _dangerController.OnStudentProceeded += HandleDangerProceeded;
                 _dangerController.OnStudentCancelled += HandleDangerCancelled;
             }
+        }
+
+        private LiquidContainer ResolvePrimaryContainer()
+        {
+            LiquidContainer[] candidates = GetComponents<LiquidContainer>();
+            LiquidContainer best = null;
+            int bestScore = int.MinValue;
+            foreach (LiquidContainer candidate in candidates)
+            {
+                if (candidate == null) continue;
+                int score = (candidate.volume > 0.01f ? 4 : 0) +
+                            (candidate.type != LiquidType.None ? 2 : 0) +
+                            (candidate.liquidRenderer != null ? 1 : 0);
+                if (score > bestScore)
+                {
+                    best = candidate;
+                    bestScore = score;
+                }
+            }
+            return best;
         }
 
         private void OnGrab(SelectEnterEventArgs args)
@@ -223,6 +252,35 @@ namespace ChemistryLab.Interaction
         private LiquidContainer FindPourTarget()
         {
             Vector3 pourPosition = pourPoint != null ? pourPoint.position : transform.position;
+            ExperimentFlowController flow = ServiceLocator.Get<ExperimentFlowController>();
+            SyncStepTargetState(flow);
+            ExperimentStepData activeStep = flow?.GetCurrentStepData();
+
+            // Authored-scene fallback: when runtime visual backfills are frozen,
+            // PourReceiver may intentionally have no generated trigger. Resolve
+            // the target from its calculated mouth position instead.
+            PourReceiver nearestReceiver = null;
+            float nearestReceiverDistance = 0.16f;
+            foreach (PourReceiver receiver in FindObjectsOfType<PourReceiver>(true))
+            {
+                if (receiver == null || receiver.Container == null || receiver.Container == _container) continue;
+                if (!receiver.gameObject.activeInHierarchy || !receiver.CanReceive(_container.type)) continue;
+                if (!IsAllowedStepTarget(receiver.Container, activeStep)) continue;
+                float distance = Vector3.Distance(receiver.MouthPosition, pourPosition);
+                if (distance < nearestReceiverDistance)
+                {
+                    nearestReceiverDistance = distance;
+                    nearestReceiver = receiver;
+                }
+            }
+            if (nearestReceiver != null)
+            {
+                _lockedReceiver = nearestReceiver;
+                _receiverLockTimer = 0.25f;
+                RememberStepTarget(nearestReceiver);
+                SetHighlight(nearestReceiver);
+                return nearestReceiver.Container;
+            }
 
             // ① pourPoint 位于某 PourReceiver trigger 内 → 锁定（0.25s 迟滞防抖）
             int mouthCount = Physics.OverlapSphereNonAlloc(pourPosition, 0.06f, _pourTargetResults);
@@ -234,8 +292,10 @@ namespace ChemistryLab.Interaction
                 var receiver = collider.GetComponentInParent<PourReceiver>();
                 if (receiver == null || receiver.Container == null || receiver.Container == _container) continue;
                 if (!receiver.CanReceive(_container.type)) continue;
+                if (!IsAllowedStepTarget(receiver.Container, activeStep)) continue;
                 _lockedReceiver = receiver;
                 _receiverLockTimer = 0.25f;
+                RememberStepTarget(receiver);
                 SetHighlight(receiver);
                 return receiver.Container;
             }
@@ -264,8 +324,15 @@ namespace ChemistryLab.Interaction
                 if (spoutTarget != null && spoutTarget != _container)
                 {
                     var receiver = spoutTarget.GetComponent<PourReceiver>();
+                    if (receiver != null && (!receiver.CanReceive(_container.type) ||
+                        !IsAllowedStepTarget(receiver.Container, activeStep)))
+                        receiver = null;
                     SetHighlight(receiver);
-                    return spoutTarget;
+                    if (receiver != null)
+                    {
+                        RememberStepTarget(receiver);
+                        return receiver.Container;
+                    }
                 }
             }
 
@@ -279,6 +346,9 @@ namespace ChemistryLab.Interaction
                 _pourTargetResults[i] = null;
                 LiquidContainer candidate = collider != null ? collider.GetComponentInParent<LiquidContainer>() : null;
                 if (candidate == null || candidate == _container) continue;
+                PourReceiver candidateReceiver = candidate.GetComponent<PourReceiver>();
+                if (candidateReceiver != null && !candidateReceiver.CanReceive(_container.type)) continue;
+                if (!IsAllowedStepTarget(candidate, activeStep)) continue;
 
                 Vector3 offset = candidate.transform.position - pourPosition;
                 if (offset.y > -0.08f) continue;
@@ -293,9 +363,52 @@ namespace ChemistryLab.Interaction
             if (best != null)
             {
                 var receiver = best.GetComponent<PourReceiver>();
+                RememberStepTarget(receiver);
                 SetHighlight(receiver);
             }
             return best;
+        }
+
+        private void SyncStepTargetState(ExperimentFlowController flow)
+        {
+            string runId = flow != null ? flow.CurrentTelemetryRunId ?? string.Empty : string.Empty;
+            string experimentId = flow?.CurrentExperiment?.id ?? string.Empty;
+            int stepIndex = flow != null ? flow.CurrentStepIndex : -1;
+            if (_stepTargetRunId == runId &&
+                _stepTargetExperimentId == experimentId &&
+                _stepTargetIndex == stepIndex)
+                return;
+
+            _stepTarget = null;
+            _stepTargetReceiver = null;
+            _stepTargetRunId = runId;
+            _stepTargetExperimentId = experimentId;
+            _stepTargetIndex = stepIndex;
+        }
+
+        private void RememberStepTarget(PourReceiver receiver)
+        {
+            if (receiver == null || receiver.Container == null) return;
+            ExperimentFlowController flow = ServiceLocator.Get<ExperimentFlowController>();
+            if (flow == null || !flow.IsExperimentActive) return;
+
+            _stepTarget = receiver.Container;
+            _stepTargetReceiver = receiver;
+            _stepTargetRunId = flow.CurrentTelemetryRunId ?? string.Empty;
+            _stepTargetExperimentId = flow.CurrentExperiment?.id ?? string.Empty;
+            _stepTargetIndex = flow.CurrentStepIndex;
+        }
+
+        private bool IsAllowedStepTarget(LiquidContainer candidate, ExperimentStepData step)
+        {
+            if (candidate == null || step == null) return true;
+            if (_stepTarget == candidate &&
+                _stepTargetRunId == (ServiceLocator.Get<ExperimentFlowController>()?.CurrentTelemetryRunId ?? string.Empty) &&
+                _stepTargetExperimentId == (ServiceLocator.Get<ExperimentFlowController>()?.CurrentExperiment?.id ?? string.Empty) &&
+                _stepTargetIndex == (ServiceLocator.Get<ExperimentFlowController>()?.CurrentStepIndex ?? -1))
+                return true;
+            if (!step.requiredLiquidB.HasValue || step.requiredLiquidB.Value == LiquidType.None) return true;
+            return candidate.type == step.requiredLiquidB.Value;
         }
 
         private void SetHighlight(PourReceiver receiver)
@@ -343,9 +456,12 @@ namespace ChemistryLab.Interaction
                     LiquidContainer.GetLiquidName(pouredType), volume: overflow);
             }
 
-            if (_lastPourTarget != target)
+            ExperimentFlowController flow = ServiceLocator.Get<ExperimentFlowController>();
+            ExperimentStepData currentStep = flow != null ? flow.GetCurrentStepData() : null;
+            bool measuredPourStep = currentStep != null && currentStep.expectedVolumeMl > 0f;
+            if (_lastPourTarget != target || measuredPourStep)
             {
-                _lastPourTarget = target;
+                if (_lastPourTarget != target) _lastPourTarget = target;
                 var monitor = ServiceLocator.Get<ExperimentMonitor>();
                 if (_dangerPourApproved)
                 {

@@ -1,35 +1,35 @@
 # Unity 切换后端说明（Java Spring Boot ↔ Python FastAPI + LLM）
 
-> 两种后端实现的是同一套 `/api/vr/*` 接口（字段与 Unity JsonUtility 小驼峰对齐），
-> Unity 端只通过 `AppConfig.asset` 的 `serverUrl` 决定连哪个，**切换不需要改任何 C# 代码**。
+> Unity 的业务/数据库 API 使用 Spring Boot `8080/api/v1/vr/*`；Python FastAPI `8090` 提供辅助 AI/TTS，并把需进入教师看板的数据回写 Java。Unity 不直接连接数据库。
 
-## 1. 两种后端对比（答辩叙事有用）
+## 1. 服务职责
 
-| 维度 | Java 后端（chemvr-springboot，默认） | Python 后端（backend/，LLM 增强） |
+| 维度 | Java 业务后端（chemvr-springboot，8080） | Python AI 辅助服务（backend/，8090） |
 |---|---|---|
 | 技术栈 | Spring Boot 3.2 + H2/JPA + OpenCV + Vosk | FastAPI + SQLite + Vosk + OpenAI 兼容 LLM |
 | AI 问答 | 离线知识库（42 条，子串匹配） | **LLM 优先**（DeepSeek/通义/智谱/Ollama），失败兜底本地知识库 |
 | 危险判定 | 本地规则引擎（contains 匹配） | 本地规则引擎 + **LLM 补充判定**（超时 4s 忽略） |
 | 语音 | Vosk 离线中文 | Vosk 离线中文（同） |
 | 视觉 | OpenCV 占位 | 占位（`placeholder-opencv`） |
-| 教师端 | 功能完整（看板/大屏/导出/SSE） | 简洁看板（/web） |
+| 数据库 | H2 文件库，教师看板唯一数据源 | SQLite 辅助日志库，并将业务结果回写 Java |
+| 教师端 | 功能完整（看板/大屏/导出/SSE），读 Java 数据库 | 简洁 Python 看板，仅用于 AI 服务观测 |
 | 启动 | `java -jar` / scripts | `start.bat` / uvicorn |
-| 适合 | 稳定、离线演示、教师看板 | 展示"真 AI"能力、教学问答增强 |
+| 用途 | Unity 操作、进度、危险事件、成绩的主 API 与持久化 | 可选 LLM 增强及 TTS；不替代 Unity 的数据库 API |
 
 ## 2. 切换步骤
 
-Unity 切换配置：`Assets/Resources/AppConfig.asset` → `serverUrl` 字段。
+Unity 主业务 API 固定连接 Java：编辑 `Assets/Resources/AppConfig.asset` 的 `serverUrl` 与 `androidServerUrl`。Python 只作为 AI/TTS 辅助服务使用 `aiServerUrl` 与 `androidAiServerUrl`。
 
-| 场景 | serverUrl 填什么 | 备注 |
+| 配置字段 | PC / Unity 编辑器 | Quest / PICO 真机 |
 |---|---|---|
-| Unity 编辑器 + Java 后端（默认） | `http://localhost:8080` | 现有配置 |
-| Unity 编辑器 + Python 后端 | `http://localhost:8090` | Python 用 8090 与 Java 并存，避免关停 |
-| Quest 真机 + 任一后端 | `http://<电脑局域网IP>:8080` 或 `:8090` | 需同一局域网 + 防火墙放行 |
+| `serverUrl` / `androidServerUrl` | `http://localhost:8080` | `http://<电脑局域网IP>:8080` |
+| `aiServerUrl` / `androidAiServerUrl` | `http://localhost:8090` | `http://<电脑局域网IP>:8090` |
+| Java API 前缀 | `/api/v1/vr` | `/api/v1/vr` |
 
-> 推荐**双端口并存**方案（答辩时可现场演示切换）：
+> 推荐**双端口并存**方案（Java 为业务/数据库主服务，Python 为 AI/TTS 辅助服务）：
 > - Java 后端：`scripts/run-backend.ps1`（8080）
 > - Python 后端：`backend/.env` 设 `CHEMVR_PORT=8090` 后 `start.bat`（8090）
-> 注意：8081 是本机其他服务（如 Nexus）的常用端口，**不要**把 Python 配到 8081。
+> `serverUrl` 始终指向 Java 8080；不要把 Unity 主 API 改为 Python 8090。Quest 不能用 `localhost`，必须填运行服务电脑的 WLAN 地址。
 
 ## 3. Python 后端启动与 LLM 配置
 
@@ -44,25 +44,22 @@ Unity 切换配置：`Assets/Resources/AppConfig.asset` → `serverUrl` 字段�
    - `GET /api/vr/system/status` → `qa.engine: "llm"`、`allOffline: false`
    - `.venv\Scripts\python.exe tests\llm_check.py` → PASS（真实问答 + 危险判定）
 
-## 4. 接口对齐说明（已核对）
+## 4. 接口路由
 
-| 接口 | Java | Python | 对齐 |
+| 能力 | Java Unity 主 API | Python 辅助 API |
 |---|---|---|---|
-| POST /api/vr/qa | answer/accurate/recommendLink/relatedTopic | 同字段 | ✅ |
-| POST /api/vr/uploadOperation | status/feedback/dangerLevel/dangerType/scoreChange/requiresConfirmation/logId | 同字段 | ✅ |
-| POST /api/vr/danger/intercept | status=INTERCEPTED/feedback/requiresConfirmation/dangerLevel | 同字段 | ✅ |
-| POST /api/vr/danger/report | status=OK | 同 | ✅ |
-| POST /api/vr/speech/recognize | text/confidence/isQuestion/answer/... | 同字段 | ✅ |
-| POST /api/vr/vision/frame | status=OK/processingTimeMs/engine | 同字段 | ✅ |
-| GET /api/vr/system/status | speech/vision/qa/allOffline/networkRequired | 同字段（Python 已补齐） | ✅ |
-| POST /api/vr/submitScore /progress | 落库 + 状态 | 同 | ✅ |
+| 操作/进度/成绩/危险事件 | `/api/v1/vr/*`，写入 H2 并被教师端读取 | Python 可记录副本并转发 Java | Unity 直接使用 Java |
+| 问答 | `/api/v1/vr/qa`，Java 本地知识库或内部调用 Python LLM | `/api/vr/qa` | Unity 使用 Java |
+| 语音识别 | `/api/v1/vr/speech/*`，Java Vosk | `/api/vr/speech/*` | Unity 使用 Java |
+| 视觉 | `/api/v1/vr/vision/*` | `/api/vr/vision/*` | Unity 使用 Java |
+| 服务状态 | `/api/v1/vr/system/status` | `/api/vr/system/status` 与 `/health` | Unity 探测 Java |
+| TTS | 无 | `/api/vr/tts/speak` | Unity 可选调用 Python |
 
-> 差异点：Java 的 qa.engine 恒为 `offline-knowledge-base`；Python 配置 LLM 后为 `llm`。
-> Unity 端（AppConfig 状态页 / 验收表第 2 项）只读取 `speech`、`vision`、`qa` 可用性，两种后端都满足。
+> 注意：Spring Boot 自动加 `/api/v1`，Python FastAPI 仍为 `/api/vr`，路由前缀不能混用。Java 内部可调用 Python LLM，Unity 业务请求仍保持走 Java。
 
 ## 5. 风险与建议
 
 - **Python vision 是占位**：倾斜告警等视觉链路在 Python 端不产生真实识别结果（Java 端同样为占位）。
   答辩演示视觉能力时用 Java 端或 Unity 本地规则；Python 端主打 LLM 问答与语音。
 - **LLM 依赖网络**：现场无网时 `LLM_ENABLED=false`（不配 Key），自动回退本地知识库，行为与 Java 端一致。
-- **数据不互通**：两种后端各自落库（H2 内存 / SQLite），切换后端 = 切换数据源，演示时注意从零开始或各备演示数据。
+- **数据落点**：教师看板从 H2 文件库读取，路径为 `chemvr-springboot/data/chemvr.mv.db`。Python SQLite 是辅助服务日志，不是 Unity 主数据源。

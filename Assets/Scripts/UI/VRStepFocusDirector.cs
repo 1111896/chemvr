@@ -24,7 +24,8 @@ namespace ChemistryLab.UI
         public bool enabledForRuntime = true;
         public bool allowKeyboardNext = true;
         public KeyCode nextStepHotkey = KeyCode.N;
-        public bool hideUnrelatedReagents = true;
+        [Tooltip("Only visual focus is used in VR. Hiding containers makes real grab/pour workflows impossible, so this stays disabled by default.")]
+        public bool hideUnrelatedReagents = false;
         public bool moveDesktopCamera = true;
         [Min(0.8f)] public float cameraDistance = 1.45f;
         [Min(0.1f)] public float cameraBlendSeconds = 0.35f;
@@ -43,6 +44,7 @@ namespace ChemistryLab.UI
         private TMP_Text _hudTitle;
         private TMP_Text _hudBody;
         private Image _hudProgress;
+        private Button _inspectButton;
         private Vector3 _restCameraPosition;
         private Quaternion _restCameraRotation;
         private bool _hasCameraRest;
@@ -52,6 +54,7 @@ namespace ChemistryLab.UI
         private readonly Dictionary<GameObject, bool> _visibilityBeforeFocus = new Dictionary<GameObject, bool>();
         private readonly Dictionary<Transform, Pose> _poseBeforeFocus = new Dictionary<Transform, Pose>();
         private readonly HashSet<GameObject> _generatedReagents = new HashSet<GameObject>();
+        private bool _runtimeInitialized;
 
         private void Awake()
         {
@@ -60,6 +63,7 @@ namespace ChemistryLab.UI
 
         private static bool IsXRDisplayActive()
         {
+            if (Application.platform == RuntimePlatform.Android) return true;
             if (!XRSettings.isDeviceActive) return false;
             var displays = new List<XRDisplaySubsystem>();
             SubsystemManager.GetSubsystems(displays);
@@ -70,25 +74,39 @@ namespace ChemistryLab.UI
 
         private void Start()
         {
-            if (!IsXRDisplayActive())
-            {
-                enabledForRuntime = false;
-                return;
-            }
+            // OpenXR can finish device/display startup after the first scene
+            // frame. Do not permanently disable the director during that
+            // window; initialize lazily from Update when the display is live.
+            enabledForRuntime = true;
+            TryInitializeRuntime();
+        }
 
+        private void TryInitializeRuntime()
+        {
+            if (_runtimeInitialized || !IsXRDisplayActive()) return;
+            // This director is a focus aid only. Never hide authored lab
+            // objects in the real VR run, even if an older scene serialized
+            // the legacy flag as true.
+            hideUnrelatedReagents = false;
             _flow = ServiceLocator.Get<ExperimentFlowController>();
             _camera = Camera.main;
             XROrigin origin = _camera != null ? _camera.GetComponentInParent<XROrigin>() : null;
-            _cameraRig = XRSettings.isDeviceActive && origin != null ? origin.transform : _camera != null ? _camera.transform : null;
+            _cameraRig = IsXRDisplayActive() && origin != null ? origin.transform : _camera != null ? _camera.transform : null;
             CreateFocusVisuals();
             CreateHud();
             SubscribeFlow();
             SyncNow();
+            _runtimeInitialized = true;
         }
 
         private void Update()
         {
             if (!enabledForRuntime) return;
+            if (!_runtimeInitialized)
+            {
+                TryInitializeRuntime();
+                if (!_runtimeInitialized) return;
+            }
             if (_flow == null) _flow = ServiceLocator.Get<ExperimentFlowController>();
             if (_camera == null) _camera = Camera.main;
             if (allowKeyboardNext && Input.GetKeyDown(nextStepHotkey)) AdvanceOneStep();
@@ -105,7 +123,8 @@ namespace ChemistryLab.UI
                 return;
             }
 
-            UpdateDesktopCamera();
+            bool demoActive = ChemVRDemoDirector.Instance != null && ChemVRDemoDirector.Instance.IsDemoActive;
+            if (!demoActive) UpdateDesktopCamera();
 
             int experimentHash = _flow.CurrentExperiment.id == null ? 0 : _flow.CurrentExperiment.id.GetHashCode();
             if (experimentHash != _lastExperimentHash || _flow.CurrentStepIndex != _lastStep)
@@ -173,7 +192,8 @@ namespace ChemistryLab.UI
 
             Vector3 target = ResolveFocusPoint(focused);
             SetFocusTarget(target, step.isDangerous);
-            if (moveDesktopCamera && !XRSettings.isDeviceActive && _camera != null)
+            bool demoActive = ChemVRDemoDirector.Instance != null && ChemVRDemoDirector.Instance.IsDemoActive;
+            if (!demoActive && moveDesktopCamera && !IsXRDisplayActive() && _camera != null)
                 BlendDesktopCamera(target);
             UpdateHud();
         }
@@ -220,6 +240,10 @@ namespace ChemistryLab.UI
             // Keep the focused objects in a predictable compact arc.
             for (int i = 0; i < result.Count; i++)
             {
+                // Authored containers must stay at their physical stations so
+                // grab, pour-mouth and receiver geometry remain aligned. Only
+                // fallback objects created by this director may be arranged.
+                if (!_generatedReagents.Contains(result[i].gameObject)) continue;
                 float offset = (i - (result.Count - 1) * 0.5f) * 0.34f;
                 result[i].transform.position = FocusBenchOrigin() + new Vector3(offset, 0.18f, 0f);
             }
@@ -402,7 +426,7 @@ namespace ChemistryLab.UI
 
         private void UpdateDesktopCamera()
         {
-            if (!_hasDesktopCameraTarget || !moveDesktopCamera || XRSettings.isDeviceActive || _cameraRig == null) return;
+            if (!_hasDesktopCameraTarget || !moveDesktopCamera || IsXRDisplayActive() || _cameraRig == null) return;
             Vector3 target = _desktopCameraTarget;
             Vector3 direction = (_cameraRig.position - target).normalized;
             if (direction.sqrMagnitude < 0.01f) direction = Vector3.back;
@@ -416,7 +440,7 @@ namespace ChemistryLab.UI
         private void RestoreDesktopCamera()
         {
             _hasDesktopCameraTarget = false;
-            if (!_hasCameraRest || _cameraRig == null || XRSettings.isDeviceActive) return;
+            if (!_hasCameraRest || _cameraRig == null || IsXRDisplayActive()) return;
             _cameraRig.SetPositionAndRotation(_restCameraPosition, _restCameraRotation);
         }
 
@@ -466,13 +490,14 @@ namespace ChemistryLab.UI
             _hudCanvas = canvasObject.GetComponent<Canvas>();
             _hudCanvas.renderMode = RenderMode.WorldSpace;
             _hudCanvas.sortingOrder = 130;
+            _hudCanvas.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>();
             CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.dynamicPixelsPerUnit = 8f;
             canvasObject.transform.localScale = Vector3.one * 0.0019f;
             _hud = new GameObject("Step HUD", typeof(RectTransform), typeof(Image), typeof(Shadow), typeof(Outline));
             _hud.transform.SetParent(canvasObject.transform, false);
             RectTransform card = _hud.GetComponent<RectTransform>();
-            card.sizeDelta = new Vector2(760f, 150f);
+            card.sizeDelta = new Vector2(760f, 180f);
             Image image = _hud.GetComponent<Image>();
             image.sprite = VRUIStyle.RoundedRect;
             image.type = Image.Type.Sliced;
@@ -485,6 +510,37 @@ namespace ChemistryLab.UI
             outline.effectDistance = new Vector2(1.5f, -1.5f);
             _hudTitle = CreateHudText("StepTitle", _hud.transform, 26f, new Vector2(28f, -20f), new Vector2(704f, 36f));
             _hudBody = CreateHudText("StepBody", _hud.transform, 18f, new Vector2(28f, -62f), new Vector2(704f, 44f));
+            GameObject inspectObject = new GameObject("CompleteInspectionButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            inspectObject.transform.SetParent(_hud.transform, false);
+            RectTransform inspectRect = inspectObject.GetComponent<RectTransform>();
+            inspectRect.anchorMin = new Vector2(1f, 0f);
+            inspectRect.anchorMax = new Vector2(1f, 0f);
+            inspectRect.pivot = new Vector2(1f, 0f);
+            inspectRect.anchoredPosition = new Vector2(-24f, 36f);
+            inspectRect.sizeDelta = new Vector2(180f, 34f);
+            Image inspectImage = inspectObject.GetComponent<Image>();
+            inspectImage.sprite = VRUIStyle.RoundedRect;
+            inspectImage.type = Image.Type.Sliced;
+            inspectImage.color = VRUIStyle.Accent;
+            _inspectButton = inspectObject.GetComponent<Button>();
+            _inspectButton.targetGraphic = inspectImage;
+            VRUIStyle.ApplyToButton(_inspectButton);
+            _inspectButton.onClick.AddListener(() => _flow?.CompleteInspectionStep());
+            GameObject inspectLabel = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            inspectLabel.transform.SetParent(inspectObject.transform, false);
+            RectTransform inspectLabelRect = inspectLabel.GetComponent<RectTransform>();
+            inspectLabelRect.anchorMin = Vector2.zero;
+            inspectLabelRect.anchorMax = Vector2.one;
+            inspectLabelRect.offsetMin = Vector2.zero;
+            inspectLabelRect.offsetMax = Vector2.zero;
+            TextMeshProUGUI inspectText = inspectLabel.GetComponent<TextMeshProUGUI>();
+            inspectText.font = VRUIStyle.GetValidFontAsset();
+            inspectText.text = "完成检查";
+            inspectText.fontSize = 16f;
+            inspectText.alignment = TextAlignmentOptions.Center;
+            inspectText.color = Color.white;
+            inspectText.raycastTarget = false;
+            inspectObject.SetActive(false);
             GameObject track = new GameObject("StepProgressTrack", typeof(RectTransform), typeof(Image));
             track.transform.SetParent(_hud.transform, false);
             RectTransform trackRect = track.GetComponent<RectTransform>();
@@ -542,6 +598,8 @@ namespace ChemistryLab.UI
             string action = string.IsNullOrWhiteSpace(step.requiredAction) ? "observe" : step.requiredAction.ToUpperInvariant();
             string safety = string.IsNullOrWhiteSpace(step.safetyNote) ? "按当前步骤操作，完成后进入下一帧" : step.safetyNote;
             _hudBody.text = action + "  |  " + safety + (allowKeyboardNext ? "  |  NEXT: N" : string.Empty);
+            if (_inspectButton != null)
+                _inspectButton.gameObject.SetActive(string.Equals(step.requiredAction, "inspect", StringComparison.OrdinalIgnoreCase));
             _hudProgress.fillAmount = Mathf.Clamp01(_flow.GetProgress());
             _hudProgress.color = danger ? VRUIStyle.DangerBright : VRUIStyle.AccentBright;
             SetHud(true);

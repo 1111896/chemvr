@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5019471fb2174e5c852ecd4047163007, type: 3}
   m_Name: HandInteractionProfile Standalone
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: Hand Interaction Profile
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.handinteraction
@@ -32,7 +32,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: feeef8d85de8db242bdda70cc7ff5acd, type: 3}
   m_Name: OculusTouchControllerProfile Android
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: Oculus Touch Controller Profile
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.oculustouch
@@ -145,7 +145,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f647cc0545697264a9878224faada6d5, type: 3}
   m_Name: MetaQuestFeature Android
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: Meta Quest Support
   version: 1.0.0
   featureIdInternal: com.unity.openxr.feature.metaquest
@@ -384,27 +384,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b5a1f07dc5afe854f9f12a4194aca3fb, type: 3}
   m_Name: Standalone
   m_EditorClassIdentifier: 
-  features:
-  - {fileID: -1598131431649339000}
-  - {fileID: -8743435224615790823}
-  - {fileID: 5848642732513052141}
-  - {fileID: -3708027572108354355}
-  - {fileID: -9050472155855417360}
-  - {fileID: 1099481811600526317}
-  - {fileID: 2596867436663182367}
-  - {fileID: 6404646271363604725}
-  - {fileID: -8899772695145839306}
-  - {fileID: -8339942865480880816}
-  - {fileID: -3320464579941139972}
-  - {fileID: -4151333321269270012}
-  - {fileID: -4713221060983060899}
-  - {fileID: -5408253417987621529}
-  - {fileID: 1612558139414776025}
-  - {fileID: 7213071034779962356}
-  - {fileID: 471527685340551982}
-  - {fileID: -4085817942225642840}
-  - {fileID: -6700004528284742213}
-  - {fileID: 2636018095631295564}
+  features: []
   m_renderMode: 1
   m_autoColorSubmissionMode: 1
   m_colorSubmissionModes:
@@ -445,7 +425,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2a24be4b5ebfe5f4d8ed1de9b25cb7aa, type: 3}
   m_Name: HandCommonPosesInteraction Standalone
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: Hand Interaction Poses
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.handinteractionposes
@@ -486,7 +466,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c4b862ee14fb479fbfe5fffe655d3ed3, type: 3}
   m_Name: MetaQuestTouchProControllerProfile Standalone
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: Meta Quest Touch Pro Controller Profile
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.metaquestpro
@@ -494,6 +474,45 @@ MonoBehaviour:
   company: Unity
   priority: 0
   required: 0
+--- !u!114 &-2130330151688794473
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b5a1f07dc5afe854f9f12a4194aca3fb, type: 3}
+  m_Name: Android
+  m_EditorClassIdentifier: 
+  features:
+  - {fileID: -1932316996133155512}
+  - {fileID: -5428836727436775121}
+  - {fileID: 5738028931171908016}
+  - {fileID: 4972413891509173496}
+  - {fileID: 5485129315141384590}
+  - {fileID: -5770395321205235555}
+  - {fileID: 6817270946403589658}
+  - {fileID: -7404822391650686360}
+  - {fileID: 2907464772858986982}
+  - {fileID: -7073475596234852952}
+  - {fileID: -694500673793960631}
+  - {fileID: -3388257045976021270}
+  - {fileID: 8895027080220150217}
+  - {fileID: -8925539420968578507}
+  - {fileID: 2554592484553134582}
+  - {fileID: -1343611943316814728}
+  - {fileID: -5447115991379685590}
+  - {fileID: 6788783466154892684}
+  m_renderMode: 1
+  m_autoColorSubmissionMode: 1
+  m_colorSubmissionModes:
+    m_List: 00000000
+  m_depthSubmissionMode: 0
+  m_spacewarpMotionVectorTextureFormat: 0
+  m_optimizeBufferDiscards: 0
+  m_symmetricProjection: 0
 --- !u!114 &-1932316996133155512
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -514,6 +533,28 @@ MonoBehaviour:
   company: Unity
   priority: 0
   required: 0
+--- !u!114 &-1864142178927520030
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b5a1f07dc5afe854f9f12a4194aca3fb, type: 3}
+  m_Name: MiniGame
+  m_EditorClassIdentifier: 
+  features:
+  - {fileID: -3863323909943224113}
+  m_renderMode: 1
+  m_autoColorSubmissionMode: 1
+  m_colorSubmissionModes:
+    m_List: 00000000
+  m_depthSubmissionMode: 0
+  m_spacewarpMotionVectorTextureFormat: 0
+  m_optimizeBufferDiscards: 0
+  m_symmetricProjection: 0
 --- !u!114 &-1598131431649339000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -590,10 +631,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Keys: 01000000070000002400000025000000
   Values:
-  - {fileID: -4023537379778292356}
-  - {fileID: 6248508727109382406}
-  - {fileID: 713173217233443233}
-  - {fileID: 8725711839398878316}
+  - {fileID: 1115033864212694726}
+  - {fileID: -2130330151688794473}
+  - {fileID: -1864142178927520030}
+  - {fileID: 5082828129845794758}
 --- !u!114 &471527685340551982
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -628,8 +669,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b5a1f07dc5afe854f9f12a4194aca3fb, type: 3}
   m_Name: MiniGame
   m_EditorClassIdentifier: 
-  features:
-  - {fileID: -3863323909943224113}
+  features: []
   m_renderMode: 1
   m_autoColorSubmissionMode: 1
   m_colorSubmissionModes:
@@ -658,6 +698,47 @@ MonoBehaviour:
   company: Unity
   priority: 0
   required: 0
+--- !u!114 &1115033864212694726
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b5a1f07dc5afe854f9f12a4194aca3fb, type: 3}
+  m_Name: Standalone
+  m_EditorClassIdentifier: 
+  features:
+  - {fileID: -1598131431649339000}
+  - {fileID: -8743435224615790823}
+  - {fileID: 5848642732513052141}
+  - {fileID: -3708027572108354355}
+  - {fileID: -9050472155855417360}
+  - {fileID: 1099481811600526317}
+  - {fileID: 2596867436663182367}
+  - {fileID: 6404646271363604725}
+  - {fileID: -8899772695145839306}
+  - {fileID: -8339942865480880816}
+  - {fileID: -3320464579941139972}
+  - {fileID: -4151333321269270012}
+  - {fileID: -4713221060983060899}
+  - {fileID: -5408253417987621529}
+  - {fileID: 1612558139414776025}
+  - {fileID: 7213071034779962356}
+  - {fileID: 471527685340551982}
+  - {fileID: -4085817942225642840}
+  - {fileID: -6700004528284742213}
+  - {fileID: 2636018095631295564}
+  m_renderMode: 1
+  m_autoColorSubmissionMode: 1
+  m_colorSubmissionModes:
+    m_List: 00000000
+  m_depthSubmissionMode: 0
+  m_spacewarpMotionVectorTextureFormat: 0
+  m_optimizeBufferDiscards: 0
+  m_symmetricProjection: 0
 --- !u!114 &1612558139414776025
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -670,7 +751,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: feeef8d85de8db242bdda70cc7ff5acd, type: 3}
   m_Name: OculusTouchControllerProfile Standalone
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: Oculus Touch Controller Profile
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.oculustouch
@@ -710,7 +791,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 274c02963f889a64e90bc2e596e21d13, type: 3}
   m_Name: HTCViveControllerProfile Standalone
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: HTC Vive Controller Profile
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.htcvive
@@ -778,6 +859,28 @@ MonoBehaviour:
   company: Unity
   priority: 0
   required: 0
+--- !u!114 &5082828129845794758
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b5a1f07dc5afe854f9f12a4194aca3fb, type: 3}
+  m_Name: OpenHarmony
+  m_EditorClassIdentifier: 
+  features:
+  - {fileID: -8888703415193689910}
+  m_renderMode: 1
+  m_autoColorSubmissionMode: 1
+  m_colorSubmissionModes:
+    m_List: 00000000
+  m_depthSubmissionMode: 0
+  m_spacewarpMotionVectorTextureFormat: 0
+  m_optimizeBufferDiscards: 0
+  m_symmetricProjection: 0
 --- !u!114 &5485129315141384590
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -850,30 +953,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b5a1f07dc5afe854f9f12a4194aca3fb, type: 3}
   m_Name: Android
   m_EditorClassIdentifier: 
-  features:
-  - {fileID: -1932316996133155512}
-  - {fileID: -5428836727436775121}
-  - {fileID: 5738028931171908016}
-  - {fileID: 4972413891509173496}
-  - {fileID: 5485129315141384590}
-  - {fileID: -5770395321205235555}
-  - {fileID: 6817270946403589658}
-  - {fileID: -7404822391650686360}
-  - {fileID: 2907464772858986982}
-  - {fileID: -7073475596234852952}
-  - {fileID: -694500673793960631}
-  - {fileID: -3388257045976021270}
-  - {fileID: 8895027080220150217}
-  - {fileID: -8925539420968578507}
-  - {fileID: 2554592484553134582}
-  - {fileID: -1343611943316814728}
-  - {fileID: -5447115991379685590}
-  - {fileID: 6788783466154892684}
+  features: []
   m_renderMode: 1
   m_autoColorSubmissionMode: 1
   m_colorSubmissionModes:
     m_List: 00000000
-  m_depthSubmissionMode: 1
+  m_depthSubmissionMode: 0
   m_spacewarpMotionVectorTextureFormat: 0
   m_optimizeBufferDiscards: 0
   m_symmetricProjection: 0
@@ -889,7 +974,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0f6bfdbcb316ed242b30a8798c9eb853, type: 3}
   m_Name: KHRSimpleControllerProfile Standalone
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: Khronos Simple Controller Profile
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.khrsimpleprofile
@@ -909,7 +994,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4e314dfef9af0904e80129bcc0a79361, type: 3}
   m_Name: HandTracking Android
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: Hand Tracking Subsystem
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.handtracking
@@ -929,7 +1014,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b3aced3429e5911458f4da2dac9d0f29, type: 3}
   m_Name: MetaHandTrackingAim Android
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: Meta Hand Tracking Aim
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.metahandtrackingaim
@@ -949,7 +1034,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f028123e2efe1d443875bc7609b4a98b, type: 3}
   m_Name: PalmPoseInteraction Standalone
   m_EditorClassIdentifier: 
-  m_enabled: 1
+  m_enabled: 0
   nameUi: Palm Pose
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.palmpose
@@ -969,8 +1054,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b5a1f07dc5afe854f9f12a4194aca3fb, type: 3}
   m_Name: OpenHarmony
   m_EditorClassIdentifier: 
-  features:
-  - {fileID: -8888703415193689910}
+  features: []
   m_renderMode: 1
   m_autoColorSubmissionMode: 1
   m_colorSubmissionModes:

@@ -19,6 +19,7 @@ namespace ChemistryLab.Interaction
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoBuild()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.RuntimeSceneFallbacksEnabled) return;
             BuildInteractiveLab();
         }
 

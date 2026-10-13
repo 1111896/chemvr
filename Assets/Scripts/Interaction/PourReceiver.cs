@@ -24,12 +24,33 @@ namespace ChemistryLab.Interaction
 
         void Awake()
         {
-            Container = GetComponent<LiquidContainer>();
+            Container = ResolvePrimaryContainer();
+        }
+
+        private LiquidContainer ResolvePrimaryContainer()
+        {
+            LiquidContainer[] candidates = GetComponents<LiquidContainer>();
+            LiquidContainer best = null;
+            int bestScore = int.MinValue;
+            foreach (LiquidContainer candidate in candidates)
+            {
+                if (candidate == null) continue;
+                int score = (candidate.volume > 0.01f ? 4 : 0) +
+                            (candidate.type != LiquidType.None ? 2 : 0) +
+                            (candidate.liquidRenderer != null ? 1 : 0);
+                if (score > bestScore)
+                {
+                    best = candidate;
+                    bestScore = score;
+                }
+            }
+            return best;
         }
 
         void Start()
         {
-            EnsureMouth();
+            if (ChemistryLab.Core.ChemVRRuntimeFreeze.RuntimeVisualBackfillsEnabled)
+                EnsureMouth();
         }
 
         void Update()
@@ -49,7 +70,7 @@ namespace ChemistryLab.Interaction
         public bool CanReceive(LiquidType liquidType)
         {
             if (Container == null) return false;
-            if (Container.type == LiquidType.None || Container.type == liquidType) return true;
+            if (Container.volume <= 0.01f || Container.type == LiquidType.None || Container.type == liquidType) return true;
             return ChemicalReaction.HasReaction(Container.type, liquidType);
         }
 
@@ -68,14 +89,34 @@ namespace ChemistryLab.Interaction
             get
             {
                 if (_mouthTrigger != null) return _mouthTrigger.position;
-                EnsureMouth();
-                return _mouthTrigger != null ? _mouthTrigger.position : transform.position;
+                if (ChemistryLab.Core.ChemVRRuntimeFreeze.RuntimeVisualBackfillsEnabled)
+                {
+                    EnsureMouth();
+                    if (_mouthTrigger != null) return _mouthTrigger.position;
+                }
+
+                // Freeze baseline: derive the authored mouth position from
+                // existing renderers without creating a trigger/highlight.
+                Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+                if (renderers.Length == 0) return transform.position + Vector3.up * 0.12f;
+                Bounds bounds = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+                return new Vector3(bounds.center.x, bounds.max.y + 0.005f, bounds.center.z);
             }
         }
 
         private void EnsureMouth()
         {
             if (_mouthTrigger != null) return;
+
+            Transform authoredMouth = transform.Find("PourMouth");
+            if (authoredMouth != null)
+            {
+                _mouthTrigger = authoredMouth;
+                _highlightRenderer = authoredMouth.GetComponentInChildren<MeshRenderer>(true);
+                return;
+            }
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.RuntimeVisualBackfillsEnabled) return;
 
             var holder = new GameObject("PourMouth");
             holder.transform.SetParent(transform, false);

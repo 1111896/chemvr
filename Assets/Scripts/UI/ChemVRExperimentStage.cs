@@ -40,6 +40,7 @@ namespace ChemistryLab.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.RuntimeSceneFallbacksEnabled) return;
             if (FindObjectOfType<ChemVRExperimentStage>() != null) return;
             var go = new GameObject("ChemVRExperimentStage");
             go.AddComponent<ChemVRExperimentStage>();
@@ -108,6 +109,21 @@ namespace ChemistryLab.UI
             if (_flow == null) _flow = FindObjectOfType<ExperimentFlowController>();
             string id = _hasSelectionOverride ? _selectedExperimentId :
                 (_flow != null && _flow.CurrentExperiment != null ? _flow.CurrentExperiment.id : "");
+
+            // 选择面板阶段、重置阶段以及实验完成后都必须保留完整实验室。
+            // 旧逻辑在 id 为空时仍按裁剪规则执行（keepAll 默认 false），
+            // 会把全部站点和器材隐藏，导致相机只剩墙柜且无法传送/抓取。
+            bool experimentActive = _flow != null && _flow.IsExperimentActive &&
+                _flow.CurrentExperiment != null && !string.IsNullOrEmpty(id);
+            if (!experimentActive)
+            {
+                if (_hasAppliedStage) RestoreManagedVisibility();
+                _hasAppliedStage = true;
+                _appliedExperimentId = "";
+                ApplyStationStage("");
+                return;
+            }
+
             if (_hasAppliedStage && id == _appliedExperimentId) return;
             if (_hasAppliedStage) RestoreManagedVisibility();
             _hasAppliedStage = true;
@@ -204,7 +220,7 @@ namespace ChemistryLab.UI
                 if (c.gameObject.name.StartsWith("ChemVR Glassware ")) continue; // 器皿由上面统一裁剪
                 _managed.Add(c.gameObject);
                 bool keep = rules.keepLiquids.Contains(c.type) || MatchesKeyword(c.gameObject.name, rules.keepNameKeywords);
-                if (c.gameObject.activeSelf != keep) c.gameObject.SetActive(keep);
+                SetManagedActive(c.gameObject, keep);
             }
 
             // 通风橱（只裁剪、不显示时隐藏；保留时不动）
@@ -215,7 +231,7 @@ namespace ChemistryLab.UI
                 if (go.GetComponent<LiquidContainer>() != null) continue;
                 if (!MatchesKeyword(go.name, HoodKeywords)) continue;
                 _managed.Add(go);
-                if (go.activeSelf != rules.keepHood) go.SetActive(rules.keepHood);
+                SetManagedActive(go, rules.keepHood);
             }
         }
 
@@ -225,9 +241,9 @@ namespace ChemistryLab.UI
             {
                 if (station == null) continue;
                 bool isCurrent = !string.IsNullOrEmpty(experimentId) && station.experimentId == experimentId;
-                if (isCurrent && !station.gameObject.activeSelf) station.gameObject.SetActive(true);
+                // 保留所有站点和其传送/交互承载，只用铭牌与平台发光表达当前实验。
+                // 禁用其它站点会连带关闭可移动区域，造成“选完实验后啥也动不了”。
                 station.SetHighlight(isCurrent);
-                if (!isCurrent && station.gameObject.activeSelf) station.gameObject.SetActive(false);
             }
         }
 

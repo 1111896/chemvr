@@ -19,30 +19,37 @@ flowchart LR
         PC["PC / 桌面演示"]
         BR["浏览器<br/>(教师看板)"]
     end
-    subgraph 后端 FastAPI :8080
-        R["REST 路由 /api/vr/*"]
+    subgraph Java 业务后端 :8080
+        J["Spring Boot REST /api/v1/vr/*"]
+        H2[("H2 文件数据库\nchemvr-springboot/data/chemvr.mv.db")]
+    end
+    subgraph Python AI 辅助服务 :8090
+        R["FastAPI REST /api/vr/*"]
         ASR["Vosk 离线中文 ASR"]
         LLM["大模型客户端<br/>(DeepSeek/通义/智谱/Ollama)"]
         RULE["本地安全规则引擎"]
     end
     DB[("SQLite<br/>data/chemvr.db")]
 
-    VR -->|HTTP 局域网| R
-    PC -->|HTTP| R
-    BR -->|HTTP| R
+    VR -->|HTTP 局域网| J
+    PC -->|HTTP| J
+    BR -->|HTTP| J
+    VR -. 可选 TTS .-> R
     R --> ASR
     R --> LLM
     R --> RULE
     R --> DB
+    R -->|业务结果回写| J
+    J --> H2
 ```
 
 
 
-* **VR / PC** 不直接连数据库，全部通过 HTTP 调后端 `/api/vr/*`（你 Unity 里已写好）。
+* **VR / PC 不直接连数据库**；操作、进度、成绩、危险事件和看板都走 Java `8080/api/v1/vr/*`，由 Spring Boot 写入 H2 文件库。
 
-* **后端**是唯一连接数据库的地方，同时承载语音识别、大模型、安全规则。
+* Python FastAPI 默认监听 `8090`，提供可选 AI/TTS 能力；需要回写的结果转发到 Java。它自己的 SQLite 是辅助服务日志库，不是 Unity 主业务数据库。
 
-* **教师看板**就是后端自带的网页，浏览器访问即可，无需另起前端工程。
+* 教师看板由 Java `8080` 提供。Python `8090` 单独提供 `/docs` 和 `/health`。
 
 > 设计上让后端成为 “唯一中枢”：VR 端只管采集和呈现，业务 / AI / 数据全在后端，
 > 这样换头显、加 Web 端都不影响数据一致性。
@@ -57,22 +64,24 @@ flowchart LR
 
 1. 双击 `start.bat`（首次会自动建虚拟环境、装依赖，约 1–2 分钟）。
 
-2. 看到 `Uvicorn running on http://0.0.0.0:8080` 即成功。
+2. 看到 `Uvicorn running on http://0.0.0.0:8090` 即成功。
 
 3. 浏览器打开：
 
-* 教师看板：[http://localhost:8080/](http://localhost:8080/)
+* 教师看板（Java）：[http://localhost:8080/](http://localhost:8080/)
 
-* 接口文档：[http://localhost:8080/docs](http://localhost:8080/docs)
+* Python 接口文档：[http://localhost:8090/docs](http://localhost:8090/docs)
 
-* 健康检查：[http://localhost:8080/health](http://localhost:8080/health)
+* Python 健康检查：[http://localhost:8090/health](http://localhost:8090/health)
+
+* Unity/Java 健康检查：[http://localhost:8080/api/v1/vr/system/status](http://localhost:8080/api/v1/vr/system/status)
 
 命令行手动启动：
 
 
 
 ```
-.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8080
+.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8090
 ```
 
 
@@ -81,14 +90,15 @@ flowchart LR
 
 ## 三、Unity 端怎么配地址（重要）
 
-配置文件：Unity 工程 `Assets/Resources/AppConfig.asset` 的 **Server URL**。
+Unity 业务数据统一走 Java 主服务：Unity 工程 `Assets/Resources/AppConfig.asset` 的 `serverUrl`（PC）和 `androidServerUrl`（Quest）。Python 辅助服务单独使用 `aiServerUrl` 与 `androidAiServerUrl`。
 
 
 
 | 运行方式                       | Server URL 填什么                                          |
 | -------------------------- | ------------------------------------------------------- |
-| Unity 编辑器 / PC 版（服务在同一台电脑） | `http://localhost:8080`                                 |
-| **Quest 真机**               | `http://<电脑局域网IP>:8080`，当前为 `http://172.24.72.226:8080` |
+| Unity 编辑器 / PC 业务后端 | `http://localhost:8080` |
+| Quest 真机业务后端 | `http://<电脑局域网IP>:8080`；当前 WLAN 地址 `http://172.24.44.108:8080` |
+| Python AI/TTS 辅助服务（可选） | PC `http://localhost:8090`；Quest `http://<电脑局域网IP>:8090` |
 
 真机注意事项：
 
@@ -96,13 +106,13 @@ flowchart LR
 
 1. Quest 和电脑必须连**同一个 WiFi / 局域网**。
 
-2. Quest 无法访问电脑的 `localhost`，必须用电脑局域网 IP。
+2. Quest 无法访问电脑的 `localhost`，必须用电脑局域网 IP。验活地址为 `http://<电脑局域网IP>:8080/api/v1/vr/system/status`。
 
 3. 电脑 IP 可能随网络变化，用 PowerShell 执行 `Get-NetIPAddress -AddressFamily IPv4`
 
    查看 WLAN 的 IPv4（形如 172.x/ 192.168.x/ 10.x）。
 
-4. 若真机连不上，基本是**Windows 防火墙**拦了 8080。以管理员身份运行 PowerShell：
+4. 若真机连不上，检查**Windows 防火墙**是否拦了 Java 8080 端口。只有启用 Python 辅助服务时才需要再放行 8090。以管理员身份运行 PowerShell：
 
 
 

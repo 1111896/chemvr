@@ -17,6 +17,7 @@ namespace ChemistryLab.Core
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
+            if (!ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<AutoEffectAttacher>() != null) return;
             var go = new GameObject("AutoEffectAttacher");
             DontDestroyOnLoad(go);

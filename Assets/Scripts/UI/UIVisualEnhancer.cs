@@ -16,6 +16,7 @@ namespace ChemistryLab.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<UIVisualEnhancer>() != null) return;
             var go = new GameObject("UIVisualEnhancer");
             DontDestroyOnLoad(go);
@@ -25,6 +26,7 @@ namespace ChemistryLab.UI
 
         private void Apply()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_applied) return;
             _applied = true;
 

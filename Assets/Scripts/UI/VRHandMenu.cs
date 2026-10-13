@@ -1,4 +1,4 @@
-﻿﻿using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -8,6 +8,7 @@ using TMPro;
 using UnityEngine.UI;
 using ChemistryLab.Core;
 using ChemistryLab.Audio;
+using ChemistryLab.AI;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -37,8 +38,10 @@ namespace ChemistryLab.UI
         private readonly List<GameObject> _allPanels = new();
         private CanvasGroup _canvasGroup;
         private bool _lastPrimaryButton;
+        private bool _lastSecondaryPrimaryButton;
         private Vector3 _originInitialPosition;
         private Quaternion _originInitialRotation;
+        private bool _xrRaycasterReady;
 
         void Awake()
         {
@@ -49,6 +52,11 @@ namespace ChemistryLab.UI
 
         void Start()
         {
+            Canvas menuCanvas = GetComponent<Canvas>();
+            if (menuCanvas != null && menuCanvas.renderMode == RenderMode.WorldSpace &&
+                (XRSettings.isDeviceActive || Application.platform == RuntimePlatform.Android) &&
+                menuCanvas.GetComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>() == null)
+                menuCanvas.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>();
             if (headTransform == null && Camera.main != null) headTransform = Camera.main.transform;
             if (mainMenuPanel == null) mainMenuPanel = transform.Find("MainMenuPanel")?.gameObject;
             if (experimentPanel == null) experimentPanel = transform.Find("ExperimentPanel")?.gameObject;
@@ -61,6 +69,9 @@ namespace ChemistryLab.UI
             AddManagedPanel(settingsPanel);
             EnsureShowcaseButton();
             EnsureRecenterButton();
+            EnsureSettingsPanel();
+            EnsureControlButtons();
+            WireMenuButtons();
             XROrigin origin = FindObjectOfType<XROrigin>();
             if (origin != null)
             {
@@ -76,23 +87,42 @@ namespace ChemistryLab.UI
 
         void Update()
         {
+            EnsureXRRaycasterWhenReady();
 #if ENABLE_INPUT_SYSTEM
             if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame) ToggleMenu();
 #else
-            if (Input.GetKeyDown(KeyCode.M) || Input.GetButtonDown("XR Left Primary Button")) ToggleMenu();
+            if (Input.GetKeyDown(KeyCode.M)) ToggleMenu();
 #endif
-            bool primaryButton = false;
+            bool leftPrimary = false;
+            bool rightPrimary = false;
             XRInputDevice leftHand = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-            if (leftHand.isValid) leftHand.TryGetFeatureValue(XRCommonUsages.primaryButton, out primaryButton);
-            if (primaryButton && !_lastPrimaryButton) ToggleMenu();
-            _lastPrimaryButton = primaryButton;
+            XRInputDevice rightHand = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+            if (leftHand.isValid) leftHand.TryGetFeatureValue(XRCommonUsages.primaryButton, out leftPrimary);
+            if (rightHand.isValid) rightHand.TryGetFeatureValue(XRCommonUsages.primaryButton, out rightPrimary);
+            if ((leftPrimary && !_lastPrimaryButton) || (rightPrimary && !_lastSecondaryPrimaryButton))
+                ToggleMenu();
+            _lastPrimaryButton = leftPrimary;
+            _lastSecondaryPrimaryButton = rightPrimary;
             if (_isOpen && followHeadWhenOpen && headTransform) FollowHead();
             AnimateMenu();
+        }
+
+        private void EnsureXRRaycasterWhenReady()
+        {
+            Canvas canvas = GetComponent<Canvas>();
+            if (canvas == null || canvas.renderMode != RenderMode.WorldSpace) return;
+            bool xrReady = Application.platform == RuntimePlatform.Android || XRSettings.isDeviceActive;
+            if (!xrReady) return;
+            var raycaster = canvas.GetComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>();
+            if (raycaster == null) raycaster = canvas.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>();
+            raycaster.enabled = true;
+            _xrRaycasterReady = true;
         }
 
         public void ToggleMenu()
         {
             _isOpen = !_isOpen;
+            Debug.Log($"[ChemVR][VR] Hand menu toggled: open={_isOpen}", this);
             if (_isOpen)
             {
                 gameObject.SetActive(true);
@@ -130,6 +160,7 @@ namespace ChemistryLab.UI
             }
             else if (!_isOpen && current < 0.01f && _canvasGroup)
                 _canvasGroup.alpha = 0f;
+            if (_canvasGroup != null) _canvasGroup.blocksRaycasts = _isOpen;
         }
 
         private void EnsureCanvasGroup()
@@ -215,7 +246,28 @@ namespace ChemistryLab.UI
 
         private void CloseAll() { foreach (var p in _allPanels) if (p) p.SetActive(false); }
 
-        public void ResetExperiment() { ServiceLocator.Get<ExperimentMonitor>()?.ResumeExperiment(); ShowMainMenu(); }
+        public void ResetExperiment()
+        {
+            Time.timeScale = 1f;
+            ServiceLocator.Get<DangerWarningController>()?.ResetForReplay();
+            ServiceLocator.Get<ExperimentFlowController>()?.RestartExperiment();
+            ShowMainMenu();
+        }
+
+        public void TogglePause()
+        {
+            bool pause = Time.timeScale > 0.01f;
+            Time.timeScale = pause ? 0f : 1f;
+            // Keep the menu itself fully interactive while the simulation is
+            // paused. All menu animation and XR UI routing uses unscaled time.
+            if (!pause) ServiceLocator.Get<ExperimentMonitor>()?.ResumeExperiment();
+        }
+
+        public void ResumeExperiment()
+        {
+            Time.timeScale = 1f;
+            ServiceLocator.Get<ExperimentMonitor>()?.ResumeExperiment();
+        }
 
         /// <summary>
         /// Starts the same learner-driven sequence as F8. The button is created
@@ -246,6 +298,130 @@ namespace ChemistryLab.UI
         {
             if (panel == null || panel.transform.parent != transform) return;
             if (!_allPanels.Contains(panel)) _allPanels.Add(panel);
+        }
+
+        private void EnsureSettingsPanel()
+        {
+            if (settingsPanel == null)
+            {
+                Transform existing = transform.Find("SettingsPanel");
+                settingsPanel = existing != null ? existing.gameObject : new GameObject("SettingsPanel", typeof(RectTransform), typeof(Image));
+                if (settingsPanel.transform.parent != transform)
+                    settingsPanel.transform.SetParent(transform, false);
+            }
+
+            RectTransform rect = settingsPanel.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(390f, 270f);
+            rect.anchoredPosition = Vector2.zero;
+            Image background = settingsPanel.GetComponent<Image>();
+            background.color = VRUIStyle.GlassPanel;
+            VRUIStyle.ApplyToPanel(background);
+            AddManagedPanel(settingsPanel);
+
+            if (settingsPanel.transform.Find("SettingsTitle") == null)
+            {
+                GameObject titleObject = new GameObject("SettingsTitle", typeof(RectTransform), typeof(TextMeshProUGUI));
+                titleObject.transform.SetParent(settingsPanel.transform, false);
+                RectTransform titleRect = titleObject.GetComponent<RectTransform>();
+                titleRect.anchoredPosition = new Vector2(0f, 92f);
+                titleRect.sizeDelta = new Vector2(330f, 32f);
+                TextMeshProUGUI title = titleObject.GetComponent<TextMeshProUGUI>();
+                title.font = VRUIStyle.GetValidFontAsset();
+                title.text = "VR 设置";
+                title.fontSize = 22f;
+                title.alignment = TextAlignmentOptions.Center;
+                title.color = Color.white;
+                title.raycastTarget = false;
+            }
+
+            if (settingsPanel.transform.Find("SettingsBackButton") == null)
+            {
+                Button back = CreateMenuButton(settingsPanel.transform, "SettingsBackButton", "返回", new Vector2(110f, 36f), new Vector2(0f, -105f));
+                back.onClick.AddListener(ShowMainMenu);
+            }
+        }
+
+        private void EnsureControlButtons()
+        {
+            if (mainMenuPanel == null) return;
+            CreateMenuButtonIfMissing("ResetExperimentButton", "重置实验", new Vector2(-80f, -130f), ResetExperiment);
+            CreateMenuButtonIfMissing("SettingsButton", "设置", new Vector2(75f, -130f), ShowSettingsPanel);
+            CreateMenuButtonIfMissing("PauseButton", "暂停/继续", new Vector2(-80f, -174f), TogglePause);
+        }
+
+        private void CreateMenuButtonIfMissing(string name, string label, Vector2 position, UnityEngine.Events.UnityAction action)
+        {
+            if (mainMenuPanel.transform.Find(name) != null) return;
+            Button button = CreateMenuButton(mainMenuPanel.transform, name, label, new Vector2(150f, 36f), position);
+            button.onClick.AddListener(action);
+        }
+
+        private static Button CreateMenuButton(Transform parent, string name, string label, Vector2 size, Vector2 position)
+        {
+            GameObject buttonObject = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(Outline));
+            buttonObject.transform.SetParent(parent, false);
+            RectTransform rect = buttonObject.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+
+            Image image = buttonObject.GetComponent<Image>();
+            image.sprite = VRUIStyle.RoundedRect;
+            image.type = Image.Type.Sliced;
+            image.color = VRUIStyle.GlassPanelSoft;
+            Button button = buttonObject.GetComponent<Button>();
+            button.targetGraphic = image;
+            VRUIStyle.ApplyToButton(button);
+
+            GameObject labelObject = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            labelObject.transform.SetParent(buttonObject.transform, false);
+            RectTransform labelRect = labelObject.GetComponent<RectTransform>();
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            TextMeshProUGUI text = labelObject.GetComponent<TextMeshProUGUI>();
+            text.font = VRUIStyle.GetValidFontAsset();
+            text.text = label;
+            text.fontSize = 14f;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            return button;
+        }
+
+        private void WireMenuButtons()
+        {
+            if (mainMenuPanel == null) return;
+            Button select = mainMenuPanel.transform.Find("SelectExperimentButton")?.GetComponent<Button>();
+            if (select != null)
+            {
+                select.onClick.RemoveAllListeners();
+                select.onClick.AddListener(() =>
+                {
+                    ServiceLocator.Get<ExperimentFlowController>()?.ShowSelectionPanel();
+                    ToggleMenu();
+                });
+            }
+
+            Button qa = mainMenuPanel.transform.Find("OpenQAButton")?.GetComponent<Button>();
+            if (qa != null)
+            {
+                qa.onClick.RemoveAllListeners();
+                qa.onClick.AddListener(() =>
+                {
+                    ServiceLocator.Get<ExperimentFlowController>()?.ShowQAPage();
+                    ToggleMenu();
+                });
+            }
+
+            Button close = mainMenuPanel.transform.Find("CloseMenuButton")?.GetComponent<Button>();
+            if (close != null)
+            {
+                close.onClick.RemoveAllListeners();
+                close.onClick.AddListener(ToggleMenu);
+            }
         }
 
         private void EnsureShowcaseButton()

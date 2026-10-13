@@ -21,6 +21,7 @@ namespace ChemistryLab.UI
 
         private void Start()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             _bubbles = BuildParticle("Atmosphere Bubbles", new Color(0.85f, 0.95f, 1f, 0.55f), 0.035f, 1.4f);
             _steam = BuildParticle("Atmosphere Steam", new Color(0.92f, 0.94f, 0.96f, 0.30f), 0.16f, 2.4f);
             _glow = BuildParticle("Atmosphere Glow", new Color(0.30f, 0.85f, 1f, 0.28f), 0.10f, 1.0f);
@@ -35,6 +36,7 @@ namespace ChemistryLab.UI
 
         private void OnTelemetry(ReactionTelemetrySnapshot snapshot)
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             bool reacting = snapshot != null &&
                             string.Equals(snapshot.operation, "reaction", System.StringComparison.OrdinalIgnoreCase) &&
                             snapshot.reactionProgress < 0.99f;

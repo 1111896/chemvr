@@ -74,7 +74,8 @@ namespace ChemistryLab
 
         void Start()
         {
-            EnsureLiquidVisuals();
+            if (ChemistryLab.Core.ChemVRRuntimeFreeze.RuntimeVisualBackfillsEnabled)
+                EnsureLiquidVisuals();
             if (liquidRenderer != null)
             {
                 liquidMaterial = liquidRenderer.material;
@@ -90,6 +91,11 @@ namespace ChemistryLab
         /// </summary>
         public void EnsureLiquidVisuals()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.RuntimeVisualBackfillsEnabled &&
+                (liquidRenderer == null || liquidMeshTransform == null || !IsLiquidVisualCandidate(liquidRenderer)))
+            {
+                return;
+            }
             if (liquidRenderer != null && liquidMeshTransform != null && IsLiquidVisualCandidate(liquidRenderer))
             {
                 StripLiquidVisualPhysics();

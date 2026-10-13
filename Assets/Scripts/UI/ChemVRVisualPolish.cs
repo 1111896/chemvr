@@ -19,6 +19,7 @@ namespace ChemistryLab.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<ChemVRVisualPolish>() != null) return;
             GameObject host = new GameObject("ChemVR Visual Polish");
             DontDestroyOnLoad(host);
@@ -27,6 +28,7 @@ namespace ChemistryLab.UI
 
         private void Start()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             ApplyWorldGrade();
             CreateHeroBackdrop();
             CreateHeroLights();

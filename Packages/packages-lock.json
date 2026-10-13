@@ -13,19 +13,14 @@
       }
     },
     "cn.tuanjie.codely.bridge": {
-      "version": "file:../.codely.packages/cn.tuanjie.codely.bridge@1.0.85-785dea6a",
+      "version": "1.0.85",
       "depth": 0,
-      "source": "local",
+      "source": "registry",
       "dependencies": {
         "com.unity.ext.nunit": "1.0.6",
         "com.unity.ugui": "1.0.0"
-      }
-    },
-    "cn.tuanjie.shadergraph-mcptools": {
-      "version": "file:../.codely-cli/extensions/ShaderGraphAI/Packages/cn.tuanjie.shadergraph-mcptools",
-      "depth": 0,
-      "source": "local",
-      "dependencies": {}
+      },
+      "url": "https://packages.tuanjie.cn"
     },
     "com.unity.collab-proxy": {
       "version": "2.7.1",

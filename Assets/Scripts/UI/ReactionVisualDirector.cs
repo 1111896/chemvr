@@ -58,6 +58,7 @@ namespace ChemistryLab.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoInstall()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<ReactionVisualDirector>() != null) return;
             var host = new GameObject("ChemVR Reaction Visual Director");
             DontDestroyOnLoad(host);
@@ -83,12 +84,14 @@ namespace ChemistryLab.UI
         public static void ReportReaction(ReactionResult result, LiquidContainer container, float addedVolume)
         {
             var director = GetOrCreate();
+            if (director == null) return;
             director.PlayReaction(result, container, addedVolume);
         }
 
         public static void PlayFlameTest(string element)
         {
             var director = GetOrCreate();
+            if (director == null) return;
             Color flame = Color.yellow;
             if (!string.IsNullOrWhiteSpace(element) && element.IndexOf("铜", StringComparison.OrdinalIgnoreCase) >= 0)
                 flame = new Color(0.22f, 1f, 0.42f, 0.95f);
@@ -123,6 +126,7 @@ namespace ChemistryLab.UI
             if (_instance != null) return _instance;
             var existing = FindObjectOfType<ReactionVisualDirector>();
             if (existing != null) return existing;
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return null;
             var host = new GameObject("ChemVR Reaction Visual Director");
             DontDestroyOnLoad(host);
             return host.AddComponent<ReactionVisualDirector>();
@@ -136,6 +140,9 @@ namespace ChemistryLab.UI
             Vector3 origin = container.transform.position + Vector3.up * 0.14f;
             CurrentTelemetry = BuildTelemetry(profile, result, container, addedVolume);
             OnTelemetryChanged?.Invoke(CurrentTelemetry.Copy());
+
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled)
+                return;
 
             ClearEffects();
             if (assetProfile != null)
@@ -402,6 +409,10 @@ namespace ChemistryLab.UI
             var go = new GameObject("Reaction " + name);
             go.transform.position = origin;
             var ps = go.AddComponent<ParticleSystem>();
+            // AddComponent starts the system immediately in Unity; stop and
+            // clear it before changing duration/module settings to avoid the
+            // runtime warning and partially configured fallback effects.
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
             main.loop = false;
             main.playOnAwake = false;

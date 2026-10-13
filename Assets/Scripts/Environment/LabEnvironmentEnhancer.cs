@@ -17,6 +17,7 @@ namespace ChemistryLab.Environment
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<LabEnvironmentEnhancer>() != null) return;
             var go = new GameObject("LabEnvironmentEnhancer");
             DontDestroyOnLoad(go);
@@ -26,6 +27,7 @@ namespace ChemistryLab.Environment
 
         private IEnumerator Enhance()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) yield break;
             yield return new WaitForSeconds(0.5f); // 等场景初始化完成
 
             CreateWallShelves();
@@ -73,21 +75,29 @@ namespace ChemistryLab.Environment
             bottle.transform.localScale = new Vector3(0.08f, 0.15f, 0.08f);
 
             // 瓶身（玻璃）
-            var mat = new Material(Shader.Find("Standard"));
-            mat.color = new Color(0.9f, 0.95f, 1f, 0.3f);
-            mat.SetFloat("_Mode", 3); // Fade
-            mat.SetFloat("_Glossiness", 0.8f);
-            bottle.GetComponent<Renderer>().material = mat;
+            Renderer bottleRenderer = bottle.GetComponent<Renderer>();
+            var mat = CreateMaterialWithFallback(new[] { "Standard", "Universal Render Pipeline/Lit", "Unlit/Color" }, bottleRenderer != null ? bottleRenderer.sharedMaterial : null);
+            if (mat != null)
+            {
+                if (mat.HasProperty("_Color")) mat.color = new Color(0.9f, 0.95f, 1f, 0.3f);
+                if (mat.HasProperty("_Mode")) mat.SetFloat("_Mode", 3); // Fade
+                if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.8f);
+                if (bottleRenderer != null) bottleRenderer.material = mat;
+            }
 
             // 液体（内部小球）
             var liquid = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             liquid.transform.SetParent(bottle.transform);
             liquid.transform.localPosition = new Vector3(0, -0.02f, 0);
             liquid.transform.localScale = new Vector3(0.8f, 0.5f, 0.8f);
-            var liquidMat = new Material(Shader.Find("Standard"));
-            liquidMat.color = liquidColor;
-            liquidMat.SetFloat("_Mode", 3);
-            liquid.GetComponent<Renderer>().material = liquidMat;
+            Renderer liquidRenderer = liquid.GetComponent<Renderer>();
+            var liquidMat = CreateMaterialWithFallback(new[] { "Standard", "Universal Render Pipeline/Lit", "Unlit/Color" }, liquidRenderer != null ? liquidRenderer.sharedMaterial : null);
+            if (liquidMat != null)
+            {
+                if (liquidMat.HasProperty("_Color")) liquidMat.color = liquidColor;
+                if (liquidMat.HasProperty("_Mode")) liquidMat.SetFloat("_Mode", 3);
+                if (liquidRenderer != null) liquidRenderer.material = liquidMat;
+            }
 
             Destroy(liquid.GetComponent<Collider>());
             _spawned.Add(bottle);
@@ -143,9 +153,13 @@ namespace ChemistryLab.Environment
                 poster.transform.rotation = Quaternion.Euler(0, 90, 0);
                 poster.transform.localScale = new Vector3(0.5f, 0.35f, 1f);
 
-                var mat = new Material(Shader.Find("Unlit/Texture"));
-                mat.color = new Color(0.95f, 0.9f, 0.8f, 1f);
-                poster.GetComponent<Renderer>().material = mat;
+                Renderer posterRenderer = poster.GetComponent<Renderer>();
+                var mat = CreateMaterialWithFallback(new[] { "Unlit/Texture", "Universal Render Pipeline/Unlit", "Sprites/Default", "Unlit/Color" }, posterRenderer != null ? posterRenderer.sharedMaterial : null);
+                if (mat != null)
+                {
+                    if (mat.HasProperty("_Color")) mat.color = new Color(0.95f, 0.9f, 0.8f, 1f);
+                    if (posterRenderer != null) posterRenderer.material = mat;
+                }
                 _spawned.Add(poster);
             }
         }
@@ -161,9 +175,12 @@ namespace ChemistryLab.Environment
             var filter = grid.AddComponent<MeshFilter>();
             filter.mesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
 
-            var mat = new Material(Shader.Find("Unlit/Transparent"));
-            mat.color = new Color(0.1f, 0.6f, 0.8f, 0.05f);
-            renderer.material = mat;
+            var mat = CreateMaterialWithFallback(new[] { "Unlit/Transparent", "Universal Render Pipeline/Unlit", "Sprites/Default", "Unlit/Color" }, renderer.sharedMaterial);
+            if (mat != null)
+            {
+                if (mat.HasProperty("_Color")) mat.color = new Color(0.1f, 0.6f, 0.8f, 0.05f);
+                renderer.material = mat;
+            }
             _spawned.Add(grid);
         }
 
@@ -223,11 +240,25 @@ namespace ChemistryLab.Environment
         {
             var renderer = go.GetComponent<Renderer>();
             if (renderer == null) return;
-            var mat = new Material(Shader.Find("Standard"));
-            mat.color = color;
-            mat.SetFloat("_Metallic", metallic);
-            mat.SetFloat("_Glossiness", smoothness);
+            var mat = CreateMaterialWithFallback(new[] { "Standard", "Universal Render Pipeline/Lit", "Unlit/Color" }, renderer.sharedMaterial);
+            if (mat == null) return;
+            if (mat.HasProperty("_Color")) mat.color = color;
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", smoothness);
             renderer.material = mat;
+        }
+
+        private static Material CreateMaterialWithFallback(string[] shaderNames, Material existing)
+        {
+            if (shaderNames != null)
+            {
+                for (int i = 0; i < shaderNames.Length; i++)
+                {
+                    Shader shader = Shader.Find(shaderNames[i]);
+                    if (shader != null) return new Material(shader);
+                }
+            }
+            return existing;
         }
     }
 }

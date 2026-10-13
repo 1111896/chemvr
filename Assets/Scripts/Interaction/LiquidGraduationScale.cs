@@ -17,11 +17,15 @@ namespace ChemistryLab.Interaction
 
         private bool _generated;
 
-        private void Awake() => EnsureMarks();
-        private void Start() => EnsureMarks();
+        private void Awake() { }
+        private void Start()
+        {
+            if (ChemistryLab.Core.ChemVRRuntimeFreeze.RuntimeVisualBackfillsEnabled) EnsureMarks();
+        }
 
         public void EnsureMarks()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.RuntimeVisualBackfillsEnabled) return;
             if (_generated) return;
             var container = GetComponent<ChemistryLab.LiquidContainer>();
             if (container == null) return;

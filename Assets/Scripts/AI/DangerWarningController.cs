@@ -116,45 +116,55 @@ namespace ChemistryLab.AI
             ServiceLocator.Unregister<DangerWarningController>();
         }
 
+        private Transform FindGlobal(string leaf)
+        {
+            foreach (var c in UnityEngine.Object.FindObjectsOfType<Transform>(true))
+                if (c != null && c.name == leaf) return c;
+            return null;
+        }
+
+        private Transform FindWithin(Transform panel, string leaf)
+        {
+            if (panel == null) return null;
+            var direct = panel.Find(leaf);
+            if (direct != null) return direct;
+            foreach (var c in panel.GetComponentsInChildren<Transform>(true))
+                if (c != null && c.name == leaf) return c;
+            return null;
+        }
+
+        // 先定位 Panel，再在其自身子树内查找子对象，避免误绑场景中游离的同名垃圾对象。
+        private Transform Bind(string panelName, string childName)
+        {
+            var panel = FindGlobal(panelName);
+            if (panel == null) return null;
+            return string.IsNullOrEmpty(childName) ? panel : FindWithin(panel, childName);
+        }
+
         private void AutoBindWarningUi()
         {
-            var root = GameObject.Find("VR_LabUI")?.transform;
-            if (root == null) return;
-            Transform Find(string path)
-            {
-                string leaf = path.Substring(path.LastIndexOf('/') + 1);
-                Transform[] all = UnityEngine.Object.FindObjectsOfType<Transform>(true);
-                for (int i = 0; i < all.Length; i++)
-                {
-                    Transform candidate = all[i];
-                    if (candidate == null || candidate.name != leaf) continue;
-                    if (candidate.IsChildOf(root) || candidate == root) return candidate;
-                }
-                GameObject fallback = GameObject.Find(leaf);
-                return fallback != null ? fallback.transform : null;
-            }
-            if (hintPanel == null) hintPanel = Find("HintPanel")?.gameObject;
-            if (warningPanel == null) warningPanel = Find("WarningPanel")?.gameObject;
-            if (criticalPanel == null) criticalPanel = Find("CriticalPanel")?.gameObject;
-            if (dangerExperienceOverlay == null) dangerExperienceOverlay = Find("DangerExperienceOverlay")?.gameObject;
-            if (hintTitleText == null) hintTitleText = Find("HintPanel/HintTitle")?.GetComponent<TMP_Text>();
-            if (hintMessageText == null) hintMessageText = Find("HintPanel/HintMessage")?.GetComponent<TMP_Text>();
-            if (hintIcon == null) hintIcon = Find("HintPanel/HintIcon")?.GetComponent<Image>();
-            if (warningTitleText == null) warningTitleText = Find("WarningPanel/WarningTitle")?.GetComponent<TMP_Text>();
-            if (warningMessageText == null) warningMessageText = Find("WarningPanel/WarningMessage")?.GetComponent<TMP_Text>();
-            if (warningEquationText == null) warningEquationText = Find("WarningPanel/WarningEquation")?.GetComponent<TMP_Text>();
-            if (warningIcon == null) warningIcon = Find("WarningPanel/WarningIcon")?.GetComponent<Image>();
-            if (warningProceedButton == null) warningProceedButton = Find("WarningPanel/WarningProceed")?.GetComponent<Button>();
-            if (warningCancelButton == null) warningCancelButton = Find("WarningPanel/WarningCancel")?.GetComponent<Button>();
-            criticalTitleText ??= Find("CriticalPanel/CriticalTitle")?.GetComponent<TMP_Text>();
-            criticalMessageText ??= Find("CriticalPanel/CriticalMessage")?.GetComponent<TMP_Text>();
-            criticalEquationText ??= Find("CriticalPanel/CriticalEquation")?.GetComponent<TMP_Text>();
-            criticalConsequenceText ??= Find("CriticalPanel/CriticalConsequence")?.GetComponent<TMP_Text>();
-            proceedWarningText ??= Find("CriticalPanel/ProceedWarning")?.GetComponent<TMP_Text>();
-            criticalIcon ??= Find("CriticalPanel/CriticalIcon")?.GetComponent<Image>();
-            criticalProceedButton ??= Find("CriticalPanel/CriticalProceed")?.GetComponent<Button>();
-            criticalCancelButton ??= Find("CriticalPanel/CriticalCancel")?.GetComponent<Button>();
-            dangerExperienceText ??= Find("DangerExperienceOverlay/DangerExperienceText")?.GetComponent<TMP_Text>();
+            if (hintPanel == null) hintPanel = Bind("HintPanel", null)?.gameObject;
+            if (warningPanel == null) warningPanel = Bind("WarningPanel", null)?.gameObject;
+            if (criticalPanel == null) criticalPanel = Bind("CriticalPanel", null)?.gameObject;
+            if (dangerExperienceOverlay == null) dangerExperienceOverlay = Bind("DangerExperienceOverlay", null)?.gameObject;
+            if (hintTitleText == null) hintTitleText = Bind("HintPanel", "HintTitle")?.GetComponent<TMP_Text>();
+            if (hintMessageText == null) hintMessageText = Bind("HintPanel", "HintMessage")?.GetComponent<TMP_Text>();
+            if (hintIcon == null) hintIcon = Bind("HintPanel", "HintIcon")?.GetComponent<Image>();
+            if (warningTitleText == null) warningTitleText = Bind("WarningPanel", "WarningTitle")?.GetComponent<TMP_Text>();
+            if (warningMessageText == null) warningMessageText = Bind("WarningPanel", "WarningMessage")?.GetComponent<TMP_Text>();
+            if (warningEquationText == null) warningEquationText = Bind("WarningPanel", "WarningEquation")?.GetComponent<TMP_Text>();
+            if (warningIcon == null) warningIcon = Bind("WarningPanel", "WarningIcon")?.GetComponent<Image>();
+            if (warningProceedButton == null) warningProceedButton = Bind("WarningPanel", "WarningProceed")?.GetComponent<Button>();
+            if (warningCancelButton == null) warningCancelButton = Bind("WarningPanel", "WarningCancel")?.GetComponent<Button>();
+            criticalTitleText ??= Bind("CriticalPanel", "CriticalTitle")?.GetComponent<TMP_Text>();
+            criticalMessageText ??= Bind("CriticalPanel", "CriticalMessage")?.GetComponent<TMP_Text>();
+            criticalEquationText ??= Bind("CriticalPanel", "CriticalEquation")?.GetComponent<TMP_Text>();
+            criticalConsequenceText ??= Bind("CriticalPanel", "CriticalConsequence")?.GetComponent<TMP_Text>();
+            proceedWarningText ??= Bind("CriticalPanel", "ProceedWarning")?.GetComponent<TMP_Text>();
+            criticalIcon ??= Bind("CriticalPanel", "CriticalIcon")?.GetComponent<Image>();
+            criticalProceedButton ??= Bind("CriticalPanel", "CriticalProceed")?.GetComponent<Button>();
+            criticalCancelButton ??= Bind("CriticalPanel", "CriticalCancel")?.GetComponent<Button>();
+            dangerExperienceText ??= Bind("DangerExperienceOverlay", "DangerExperienceText")?.GetComponent<TMP_Text>();
             ChemistryLab.UI.TMPFontSafety.ApplyToAllText();
         }
 

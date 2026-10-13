@@ -5189,7 +5189,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
+  - {fileID: 0}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -5493,7 +5493,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
+  - {fileID: 0}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -5527,6 +5527,8 @@ GameObject:
   - component: {fileID: 8356516094226018783}
   - component: {fileID: 6548215021793057066}
   - component: {fileID: 4020112356850334530}
+  - component: {fileID: 3735007257190098272}
+  - component: {fileID: 8420563436494506238}
   m_Layer: 0
   m_HasEditorInfo: 1
   m_Name: Generator
@@ -5591,7 +5593,37 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   hood: {fileID: 7375665075089110153}
   chlorineParticles: {fileID: 4449931444083090916}
+  absorptionFlask: {fileID: 0}
+  tubeEnd: {fileID: 0}
   reportPosition: {fileID: 8356516094226018783}
+  reactionDuration: 10
+  gasColorIntensity: 0.6
+--- !u!114 &3735007257190098272
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3922660024853196242}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a918eea3bf096d582749694dc429680, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  mouthRadius: 0.07
+  highlightColor: {r: 1, g: 0.85, b: 0.25, a: 0.6}
+--- !u!114 &8420563436494506238
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3922660024853196242}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a52882bd2a8c3a2b4179383c05bc3cfd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!1 &3927054352851408129
 GameObject:
   m_ObjectHideFlags: 0
@@ -5984,7 +6016,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
+  - {fileID: 0}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6095,7 +6127,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
+  - {fileID: 0}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6208,7 +6240,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
+  - {fileID: 0}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6430,7 +6462,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
+  - {fileID: 0}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6543,7 +6575,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
+  - {fileID: 0}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6880,7 +6912,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
+  - {fileID: 0}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -7235,10 +7267,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 2069670220371697553}
     m_Modifications:
-    - target: {fileID: 7731506367505728008, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
     - target: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
       propertyPath: m_Name
       value: GasCollectionBottle
@@ -7302,6 +7330,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
       insertIndex: -1
       addedObject: {fileID: 5213639455144978926}
+    - targetCorrespondingSourceObject: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5737624592403925641}
+    - targetCorrespondingSourceObject: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2428905464323642082}
   m_SourcePrefab: {fileID: 100100000, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
 --- !u!4 &8547006525689690266 stripped
 Transform:
@@ -7336,6 +7370,32 @@ MonoBehaviour:
   minLiquidY: 0
   maxLiquidY: 0.15
   liquidSurfaceCalibrated: 0
+--- !u!114 &5737624592403925641
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9067647698913305120}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a918eea3bf096d582749694dc429680, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  mouthRadius: 0.07
+  highlightColor: {r: 1, g: 0.85, b: 0.25, a: 0.6}
+--- !u!114 &2428905464323642082
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9067647698913305120}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a52882bd2a8c3a2b4179383c05bc3cfd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!1001 &1427896743595729119
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7344,22 +7404,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 8356516094226018783}
     m_Modifications:
-    - target: {fileID: 893105767529886834, guid: 5a995f9fd8fafcf479304ec16ce9c299, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
-    - target: {fileID: 1317530924268043239, guid: 5a995f9fd8fafcf479304ec16ce9c299, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
-    - target: {fileID: 1797144251496539660, guid: 5a995f9fd8fafcf479304ec16ce9c299, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
-    - target: {fileID: 5992201500516115257, guid: 5a995f9fd8fafcf479304ec16ce9c299, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
     - target: {fileID: 6000752316841178492, guid: 5a995f9fd8fafcf479304ec16ce9c299, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.8051712
@@ -7416,18 +7460,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Boiling_Liquid_Stand
       objectReference: {fileID: 0}
-    - target: {fileID: 6384839968384670459, guid: 5a995f9fd8fafcf479304ec16ce9c299, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
-    - target: {fileID: 8166502658723172096, guid: 5a995f9fd8fafcf479304ec16ce9c299, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
-    - target: {fileID: 8265602169359634273, guid: 5a995f9fd8fafcf479304ec16ce9c299, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -7446,10 +7478,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 2069670220371697553}
     m_Modifications:
-    - target: {fileID: 7731506367505728008, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
     - target: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
       propertyPath: m_Name
       value: WashBottle
@@ -7513,6 +7541,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3319819185783138846}
+    - targetCorrespondingSourceObject: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7052006177244828287}
+    - targetCorrespondingSourceObject: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 74988039341794270}
   m_SourcePrefab: {fileID: 100100000, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
 --- !u!4 &6950027121311967110 stripped
 Transform:
@@ -7547,6 +7581,32 @@ MonoBehaviour:
   minLiquidY: 0
   maxLiquidY: 0.15
   liquidSurfaceCalibrated: 0
+--- !u!114 &7052006177244828287
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7726105981218798908}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a918eea3bf096d582749694dc429680, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  mouthRadius: 0.07
+  highlightColor: {r: 1, g: 0.85, b: 0.25, a: 0.6}
+--- !u!114 &74988039341794270
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7726105981218798908}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a52882bd2a8c3a2b4179383c05bc3cfd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!1001 &5078842060039071438
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7555,10 +7615,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 8356516094226018783}
     m_Modifications:
-    - target: {fileID: 7015381150545659183, guid: 5946c1452d879cf4bb19e57f7179e519, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
     - target: {fileID: 8147169095362625088, guid: 5946c1452d879cf4bb19e57f7179e519, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.841771
@@ -7625,6 +7681,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8816745754511107322, guid: 5946c1452d879cf4bb19e57f7179e519, type: 3}
       insertIndex: -1
       addedObject: {fileID: 942236741693051864}
+    - targetCorrespondingSourceObject: {fileID: 8816745754511107322, guid: 5946c1452d879cf4bb19e57f7179e519, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8412410292039471908}
+    - targetCorrespondingSourceObject: {fileID: 8816745754511107322, guid: 5946c1452d879cf4bb19e57f7179e519, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2656662499238416626}
   m_SourcePrefab: {fileID: 100100000, guid: 5946c1452d879cf4bb19e57f7179e519, type: 3}
 --- !u!4 &3993325977694378126 stripped
 Transform:
@@ -7673,6 +7735,32 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   acceptedSubstance: 3
   receivedAmount: 0
+--- !u!114 &8412410292039471908
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4332731660016566836}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a918eea3bf096d582749694dc429680, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  mouthRadius: 0.07
+  highlightColor: {r: 1, g: 0.85, b: 0.25, a: 0.6}
+--- !u!114 &2656662499238416626
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4332731660016566836}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a52882bd2a8c3a2b4179383c05bc3cfd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!1001 &5652415373036526556
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7737,10 +7825,6 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6810274250197447938, guid: fafcb18b3640bbc4a9d8f89ffd6f3b21, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -7759,10 +7843,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 2069670220371697553}
     m_Modifications:
-    - target: {fileID: 7731506367505728008, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
-      propertyPath: m_Materials.Array.data[0]
-      value: 
-      objectReference: {fileID: 2100000, guid: f40716b8900e3184e8a437b7a409e56c, type: 2}
     - target: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
       propertyPath: m_Name
       value: TailGasAbsorber
@@ -7826,6 +7906,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
       insertIndex: -1
       addedObject: {fileID: 582995932730463907}
+    - targetCorrespondingSourceObject: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7748464717102853823}
+    - targetCorrespondingSourceObject: {fileID: 8091605564447400925, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8112641245569202661}
   m_SourcePrefab: {fileID: 100100000, guid: e833bb11c8758f44a98ec0e99fba76d9, type: 3}
 --- !u!4 &1585059520031869372 stripped
 Transform:
@@ -7860,3 +7946,29 @@ MonoBehaviour:
   minLiquidY: 0
   maxLiquidY: 0.15
   liquidSurfaceCalibrated: 0
+--- !u!114 &7748464717102853823
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2212555567353402118}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a918eea3bf096d582749694dc429680, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  mouthRadius: 0.07
+  highlightColor: {r: 1, g: 0.85, b: 0.25, a: 0.6}
+--- !u!114 &8112641245569202661
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2212555567353402118}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a52882bd2a8c3a2b4179383c05bc3cfd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 

@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using UnityEngine;
 using UnityEngine.Networking;
+using ChemistryLab.Core;
 
 namespace ChemistryLab.Audio
 {
@@ -14,8 +15,8 @@ namespace ChemistryLab.Audio
     {
         public static TTSSpeaker Instance { get; private set; }
 
-        [Tooltip("TTS 后端地址（VR 真机请改为电脑局域网 IP）")]
-        public string ttsUrl = "http://localhost:8090/api/vr/tts/speak";
+        [Tooltip("TTS 后端地址；为空时跟随 AppConfig 的 Python AI 服务地址。")]
+        public string ttsUrl = "";
 
         private AudioSource _source;
         private int _fileSeq;
@@ -48,9 +49,10 @@ namespace ChemistryLab.Audio
 
         private IEnumerator RequestAndPlay(string text, Action onDone)
         {
+            string endpoint = string.IsNullOrWhiteSpace(ttsUrl) ? AppConfig.Load().TtsUrl : ttsUrl;
             // 1) 请求后端合成
             string payload = "{\"text\":\"" + EscapeJson(text) + "\",\"rate\":\"+0%\"}";
-            using (UnityWebRequest req = new UnityWebRequest(ttsUrl, "POST"))
+            using (UnityWebRequest req = new UnityWebRequest(endpoint, "POST"))
             {
                 req.uploadHandler = new UploadHandlerRaw(System.Text.Encoding.UTF8.GetBytes(payload));
                 req.downloadHandler = new DownloadHandlerBuffer();

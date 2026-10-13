@@ -1,93 +1,37 @@
-﻿# Unity
-/[Ll]ibrary/
-/[Tt]emp/
-/[Oo]bj/
-/[Bb]uild/
-/[Bb]uilds/
-/[Ll]ogs/
-/[Uu]ser[Ss]ettings/
-.vs/
-.consulo/
-*.csproj
-*.sln
-*.unityproj
-*.booproj
-*.pidb
-*.pdb
-*.mdb
-*.apk
-*.aab
-*.exe
-*.dll
-*.suo
-
-# IDE
+# Local IDE/editor state and generated Unity/Tuanjie artifacts
 .idea/
-*.swp
-*.swo
-*~
-
-# Backend
-chemvr-springboot/target/
-*.class
-*.jar
-*.war
-
-# Vosk models (large binary files)
-*/*/vosk-model/
-vosk-cn-model/
-chemvr-springboot/vosk-model/
-chemvr-springboot/vosk-cn-model/
-*.mdl
-*.fst
-!vosk-model/README
-chemvr-springboot/models/
-chemvr-springboot/vm/
-
-# Unity 备份与临时文件
-*.bak
-*.unity.bak
-
-# OS
-.DS_Store
-Thumbs.db
-Desktop.ini
-
-# Codely / 工具目录（非项目代码）
+.vs/
 .codely-cli/
 .codely.packages/
-.superpowers/
+Library/
+Temp/
+UserSettings/
+obj/
+Builds/
+Logs/
+*.csproj
+*.sln
 
-# Python 后端（backend/）
+# Local backend/runtime state
 backend/.venv/
-backend/**/__pycache__/
-backend/.env
+backend/.pytest_cache/
+backend/app/**/__pycache__/
 backend/data/
-backend/models/
-*.pyc
-*.pyo
-
-# 运行时日志
-*.log
-backend-runtime*.err.log
-backend-runtime.log
-
-# 中间产物与备份（交付物保留）
-outputs/**/*.inspect.ndjson
-outputs/**/ppt_build*/
-outputs/meta-backup*/
-help_render.txt
-render_type.txt
-
-# 工具误创建的乱码目录（勿提交）
-/C/
-/CUsers*/
-
-# Java H2 本地数据文件（运行时生成，不入库）
 chemvr-springboot/data/
-chemvr-springboot/**/data/
-/data/
-# H2 数据库文件（任意工作目录下产生，均不入库）
-*.mv.db
-*.lock.db
-*.trace.db
+chemvr-springboot/target/
+chemvr-springboot/**/*.class
+chemvr-springboot/vosk-model/
+chemvr-springboot/vosk-cn-model/
+data/
+
+# Local diagnostics and generated reports
+capture_diag.txt
+component_inventory.txt
+diag2.txt
+diag3.txt
+diag4.txt
+freeze_report.txt
+spawn_report.txt
+vr_scene_probe.txt
+outputs/*/ppt_build_*/
+outputs/*/*.inspect.ndjson

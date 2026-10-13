@@ -6,6 +6,7 @@ using ChemistryLab;
 using ChemistryLab.Core;
 using ChemistryLab.Stations;
 using ChemistryLab.Audio;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 namespace ChemistryLab.UI
 {
@@ -33,11 +34,13 @@ namespace ChemistryLab.UI
 
         private readonly List<StationVisual> _visuals = new List<StationVisual>();
         private bool _built;
+        private bool _buildFailed;
         private bool _listeningTts;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (FindObjectOfType<ChemVRGuideProjector>() != null) return;
             var go = new GameObject("ChemVRGuideProjector");
             go.AddComponent<ChemVRGuideProjector>();
@@ -45,7 +48,8 @@ namespace ChemistryLab.UI
 
         private void Update()
         {
-            if (!_built) TryBuild();
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
+            if (!_built && !_buildFailed) TryBuild();
             if (_visuals.Count == 0) return;
 
             float now = Time.time;
@@ -131,13 +135,21 @@ namespace ChemistryLab.UI
         {
             List<ChemVRStationRef> stations = ChemVRStationRef.FindAllStations();
             if (stations.Count == 0) return;
-            foreach (ChemVRStationRef stationRef in stations)
+            try
             {
-                if (stationRef == null || stationRef.mentorSlot == null) continue;
-                if (_visuals.Exists(v => v.stationRef == stationRef)) continue;
-                _visuals.Add(BuildStationVisual(stationRef));
+                foreach (ChemVRStationRef stationRef in stations)
+                {
+                    if (stationRef == null || stationRef.mentorSlot == null) continue;
+                    if (_visuals.Exists(v => v.stationRef == stationRef)) continue;
+                    _visuals.Add(BuildStationVisual(stationRef));
+                }
+                _built = true;
             }
-            _built = true;
+            catch (System.Exception exception)
+            {
+                _buildFailed = true;
+                Debug.LogError("[ChemVR][VR] Mentor projector disabled after build failure: " + exception.Message, this);
+            }
         }
 
         private StationVisual BuildStationVisual(ChemVRStationRef stationRef)
@@ -151,17 +163,20 @@ namespace ChemistryLab.UI
             quad.transform.localScale = new Vector3(PortraitWidth, PortraitHeight, 1f);
             quad.transform.localPosition = Vector3.zero;
 
-            Material mat = new Material(Shader.Find("Unlit/Texture"));
+            Renderer portraitRenderer = quad.GetComponent<Renderer>();
+            Material mat = CreateMaterialWithFallback(
+                new[] { "Unlit/Texture", "Universal Render Pipeline/Unlit", "Sprites/Default", "Unlit/Color" },
+                portraitRenderer != null ? portraitRenderer.sharedMaterial : null);
             if (stationRef.mentorPortrait != null)
             {
-                mat.mainTexture = stationRef.mentorPortrait;
-                mat.SetColor("_Color", new Color(1f, 1f, 1f, 1f));
+                if (mat != null && mat.HasProperty("_MainTex")) mat.mainTexture = stationRef.mentorPortrait;
+                if (mat != null && mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(1f, 1f, 1f, 1f));
             }
             else
             {
-                mat.SetColor("_Color", new Color(0.35f, 0.6f, 0.9f, 0.8f));
+                if (mat != null && mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(0.35f, 0.6f, 0.9f, 0.8f));
             }
-            quad.GetComponent<Renderer>().sharedMaterial = mat;
+            if (mat != null && portraitRenderer != null) portraitRenderer.sharedMaterial = mat;
 
             // 背面也显示（双面）
             quad.GetComponent<Renderer>().enabled = true;
@@ -169,6 +184,14 @@ namespace ChemistryLab.UI
             // 交互碰撞体
             var collider = quad.AddComponent<BoxCollider>();
             collider.size = new Vector3(1f, 1f, 0.02f);
+
+            // The old mentor path only listened for desktop mouse clicks. In a
+            // headset that made the portrait look alive but impossible to
+            // select, so the experiment never reached a usable VR entry point.
+            // Give every portrait a real XRI select target and open the same
+            // menu used by the desktop raycast.
+            var interactable = quad.AddComponent<XRSimpleInteractable>();
+            interactable.selectEntered.AddListener(_ => ToggleMenu(v));
 
             v.portrait = quad.transform;
             v.portraitRenderer = quad.GetComponent<Renderer>();
@@ -179,10 +202,20 @@ namespace ChemistryLab.UI
             glow.transform.SetParent(stationRef.mentorSlot, false);
             glow.transform.localPosition = new Vector3(0f, -1.18f, 0f);
             glow.transform.localScale = new Vector3(1.1f, 0.03f, 0.7f);
-            Material glowMat = new Material(Shader.Find("Standard"));
-            glowMat.EnableKeyword("_EMISSION");
-            glowMat.SetColor("_EmissionColor", new Color(0.1f, 0.7f, 0.9f, 1f) * 0.6f);
-            glow.GetComponent<Renderer>().sharedMaterial = glowMat;
+            Renderer glowRenderer = glow.GetComponent<Renderer>();
+            Material glowMat = CreateMaterialWithFallback(
+                new[] { "Standard", "Universal Render Pipeline/Lit", "Unlit/Color" },
+                glowRenderer != null ? glowRenderer.sharedMaterial : null);
+            if (glowMat != null)
+            {
+                if (glowMat.HasProperty("_EmissionColor"))
+                {
+                    glowMat.EnableKeyword("_EMISSION");
+                    glowMat.SetColor("_EmissionColor", new Color(0.1f, 0.7f, 0.9f, 1f) * 0.6f);
+                }
+                if (glowMat.HasProperty("_Color")) glowMat.SetColor("_Color", new Color(0.1f, 0.7f, 0.9f, 0.65f));
+                if (glowRenderer != null) glowRenderer.sharedMaterial = glowMat;
+            }
             v.baseGlow = glow.transform;
             v.baseGlowRenderer = glow.GetComponent<Renderer>();
 
@@ -195,6 +228,19 @@ namespace ChemistryLab.UI
             return v;
         }
 
+        private static Material CreateMaterialWithFallback(string[] shaderNames, Material existing)
+        {
+            if (shaderNames != null)
+            {
+                for (int i = 0; i < shaderNames.Length; i++)
+                {
+                    Shader shader = Shader.Find(shaderNames[i]);
+                    if (shader != null) return new Material(shader);
+                }
+            }
+            return existing;
+        }
+
         private void BuildMenu(StationVisual v)
         {
             // 世界空间 Canvas：交互菜单
@@ -203,6 +249,11 @@ namespace ChemistryLab.UI
             var canvas = canvasGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.worldCamera = Camera.main;
+            canvasGo.AddComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>();
+            var desktopRaycaster = canvasGo.GetComponent<UnityEngine.UI.GraphicRaycaster>();
+            if (desktopRaycaster != null &&
+                (UnityEngine.XR.XRSettings.isDeviceActive || Application.platform == RuntimePlatform.Android))
+                desktopRaycaster.enabled = false;
             canvasGo.transform.localPosition = new Vector3(0f, -PortraitHeight * 0.5f - 0.25f, 0.2f);
             canvasGo.transform.localScale = new Vector3(0.004f, 0.004f, 0.004f);
             canvasGo.transform.localRotation = Quaternion.identity;
@@ -296,7 +347,10 @@ namespace ChemistryLab.UI
                 }
             }
 
-            string speech = "好的，已为你选择" + GetExperimentDisplayName(experimentId) + "，点击右侧面板的开始实验按钮，我们就可以开始了。";
+            // Starting from a mentor station must land directly in the active
+            // VR guidance page. The old message referenced a desktop-only
+            // button, leaving headset users on a single frozen-looking frame.
+            string speech = "好的，已开始" + GetExperimentDisplayName(experimentId) + "，请按当前步骤抓取器材并完成操作。";
             if (TTSSpeaker.Instance != null)
             {
                 _listeningTts = true;

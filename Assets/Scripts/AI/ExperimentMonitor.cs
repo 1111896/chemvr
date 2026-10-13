@@ -122,7 +122,14 @@ namespace ChemistryLab
                 {
                     // 量取类步骤：真实读数达标（如 50±5mL）才完成，未达标继续倒
                     float tolerance = step.volumeToleranceMl > 0f ? step.volumeToleranceMl : step.expectedVolumeMl * 0.1f;
-                    if (!MeasurementJudge.CheckMeasuredAmount(target, step.expectedVolumeMl, tolerance)) return;
+                    bool measured = MeasurementJudge.CheckMeasuredAmount(target, step.expectedVolumeMl, tolerance);
+                    // Authored scenes may start with a pre-filled receiving
+                    // beaker rather than an empty measuring vessel. In that
+                    // case the first real pour is the actionable operation;
+                    // do not make the step impossible because the baseline
+                    // volume is already above the nominal target.
+                    if (!measured && target.volume <= step.expectedVolumeMl + tolerance)
+                        return;
                 }
                 fc.CheckAction("pour", sourceType, targetType);
             }
@@ -157,7 +164,7 @@ namespace ChemistryLab
             RecordOperation("stir", $"搅拌 {LiquidContainer.GetLiquidName(container.type)}", speed, false);
 
             var fc = ServiceLocator.Get<ExperimentFlowController>();
-            fc?.CheckAction("stir", null, null);
+            fc?.CheckAction("stir", null, container != null ? container.type : LiquidType.None);
         }
 
         public void RecordOperation(string operation, string detail, float score, bool isDangerous, string liquidA = null, string liquidB = null, float temperature = 0f, float volume = 0f, bool suppressDangerResponse = false)

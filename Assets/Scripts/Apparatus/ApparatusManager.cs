@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR;
+using Unity.XR.CoreUtils;
 using ChemistryLab.Core;
+using ChemistryLab.Stations;
 
 namespace ChemistryLab.Apparatus
 {
@@ -22,6 +25,27 @@ namespace ChemistryLab.Apparatus
         private Transform _activeStation;
         private ExperimentStationController _activeController;
         private string _activeExperimentId;
+        private int _lastFreezeNavigationFrame = -1;
+        private bool _authoredStateCaptured;
+        private readonly Dictionary<LiquidContainer, AuthoredLiquidState> _authoredLiquids = new();
+        private readonly Dictionary<Rigidbody, AuthoredBodyState> _authoredBodies = new();
+
+        private struct AuthoredLiquidState
+        {
+            public LiquidType type;
+            public float volume;
+            public float temperature;
+            public float stirAmount;
+            public Color color;
+        }
+
+        private struct AuthoredBodyState
+        {
+            public Vector3 position;
+            public Quaternion rotation;
+            public bool isKinematic;
+            public bool useGravity;
+        }
 
         public ExperimentStationController ActiveController => _activeController;
 
@@ -33,6 +57,7 @@ namespace ChemistryLab.Apparatus
         void Start()
         {
             if (stationMount == null) stationMount = transform;
+            CaptureAuthoredState();
             var flow = ServiceLocator.Get<ExperimentFlowController>();
             if (flow == null) flow = FindObjectOfType<ExperimentFlowController>();
             if (flow != null) flow.OnExperimentStarted += LoadLayout;
@@ -50,6 +75,22 @@ namespace ChemistryLab.Apparatus
         /// </summary>
         public void LoadLayout(string experimentId)
         {
+            if (!ChemVRRuntimeFreeze.RuntimeSceneFallbacksEnabled)
+            {
+                ResetAuthoredState();
+                if (_activeExperimentId == experimentId && _lastFreezeNavigationFrame == Time.frameCount) return;
+                // Freeze baseline: the scene already contains the authored
+                // stations. Selecting an experiment must not unload them or
+                // instantiate a second runtime station under LabManager.
+                _activeStation = null;
+                _activeController = null;
+                _activeExperimentId = experimentId;
+                _lastFreezeNavigationFrame = Time.frameCount;
+                NavigateXrOriginToStation(experimentId);
+                Debug.Log($"[ChemVR][Apparatus] Freeze baseline: keep authored station for {experimentId}; no runtime prefab instantiation.", this);
+                return;
+            }
+
             if (_activeStation != null && _activeExperimentId == experimentId) return;
             UnloadCurrent();
 
@@ -98,6 +139,107 @@ namespace ChemistryLab.Apparatus
         }
 
         public bool HasActiveStation => _activeStation != null;
+
+        private void CaptureAuthoredState()
+        {
+            if (_authoredStateCaptured) return;
+            foreach (LiquidContainer liquid in FindObjectsOfType<LiquidContainer>(true))
+            {
+                if (liquid == null) continue;
+                _authoredLiquids[liquid] = new AuthoredLiquidState
+                {
+                    type = liquid.type,
+                    volume = liquid.volume,
+                    temperature = liquid.temperature,
+                    stirAmount = liquid.stirAmount,
+                    color = liquid.liquidColor
+                };
+            }
+            foreach (Rigidbody body in FindObjectsOfType<Rigidbody>(true))
+            {
+                if (body == null) continue;
+                _authoredBodies[body] = new AuthoredBodyState
+                {
+                    position = body.transform.position,
+                    rotation = body.transform.rotation,
+                    isKinematic = body.isKinematic,
+                    useGravity = body.useGravity
+                };
+            }
+            _authoredStateCaptured = true;
+        }
+
+        private void ResetAuthoredState()
+        {
+            if (!_authoredStateCaptured) return;
+            foreach (var pair in _authoredLiquids)
+            {
+                LiquidContainer liquid = pair.Key;
+                if (liquid == null) continue;
+                AuthoredLiquidState state = pair.Value;
+                liquid.type = state.type;
+                liquid.volume = state.volume;
+                liquid.temperature = state.temperature;
+                liquid.stirAmount = state.stirAmount;
+                liquid.liquidColor = state.color;
+                liquid.UpdateVisuals();
+            }
+            foreach (var pair in _authoredBodies)
+            {
+                Rigidbody body = pair.Key;
+                if (body == null) continue;
+                AuthoredBodyState state = pair.Value;
+                if (!body.isKinematic)
+                {
+                    body.velocity = Vector3.zero;
+                    body.angularVelocity = Vector3.zero;
+                }
+                body.transform.SetPositionAndRotation(state.position, state.rotation);
+                body.isKinematic = state.isKinematic;
+                body.useGravity = state.useGravity;
+                if (!body.isKinematic)
+                {
+                    body.velocity = Vector3.zero;
+                    body.angularVelocity = Vector3.zero;
+                }
+            }
+            foreach (ParticleSystem particles in FindObjectsOfType<ParticleSystem>(true))
+                if (particles != null) particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        private static void NavigateXrOriginToStation(string experimentId)
+        {
+            if (Application.platform != RuntimePlatform.Android)
+            {
+                if (!XRSettings.isDeviceActive) return;
+                var displays = new List<XRDisplaySubsystem>();
+                SubsystemManager.GetSubsystems(displays);
+                bool displayRunning = false;
+                for (int i = 0; i < displays.Count; i++)
+                {
+                    if (displays[i] == null || !displays[i].running) continue;
+                    displayRunning = true;
+                    break;
+                }
+                if (!displayRunning) return;
+            }
+
+            ChemVRStationRef station = ChemVRStationRef.FindStation(experimentId);
+            if (station == null || station.focusPoint == null) return;
+
+            XROrigin origin = FindObjectOfType<XROrigin>(true);
+            if (origin == null || origin.Camera == null) return;
+
+            Vector3 stationForward = Vector3.ProjectOnPlane(station.transform.forward, Vector3.up).normalized;
+            if (stationForward.sqrMagnitude < 0.01f) stationForward = Vector3.forward;
+            Vector3 focus = station.focusPoint.position;
+            Vector3 desiredCameraPosition = focus + stationForward * 2.2f + Vector3.up * 0.65f;
+            Vector3 desiredForward = Vector3.ProjectOnPlane(focus - desiredCameraPosition, Vector3.up).normalized;
+            if (desiredForward.sqrMagnitude > 0.01f)
+                origin.MatchOriginUpCameraForward(Vector3.up, desiredForward);
+            origin.MoveCameraToWorldLocation(desiredCameraPosition);
+            Debug.Log("[ChemVR][XR] Moved XR Origin to authored station: " + experimentId, origin);
+        }
     }
 
     public class ExperimentStationController : MonoBehaviour
@@ -142,14 +284,19 @@ namespace ChemistryLab.Apparatus
         public void UnlockForStep(ExperimentStepData step)
         {
             EnsureInitialized();
-            LockAllEquipment();
-            if (step == null) return;
+            // VR learners need to pick up the source and receiver in the same
+            // step. The previous implementation locked every grab first and
+            // then relied on fragile name matching, so a valid imported prefab
+            // could leave the entire experiment untouchable. Keep equipment
+            // available during an active step; safety validation belongs to
+            // PourableLiquid/ExperimentFlowController, not this name filter.
             foreach (var grab in _grabs)
             {
-                if (grab == null || !MatchesStep(grab.gameObject, step)) continue;
+                if (grab == null) continue;
                 grab.enabled = true;
                 SetStable(grab.GetComponent<Rigidbody>(), true);
             }
+            Debug.Log($"[ChemVR][VR] Equipment unlocked: step={(step != null ? step.stepIndex.ToString() : "none")}, grabs={_grabs.Count}", this);
         }
 
         public void ResetStation()

@@ -102,12 +102,18 @@
 
 <script>
 (function(){
-  var HEALTH_LABEL = { db:"数据库", diskSpace:"磁盘空间", livenessState:"存活探针", readinessState:"就绪探针", ping:"Ping" };
+  var HEALTH_LABEL = { db:"数据库", diskSpace:"磁盘空间", livenessState:"存活探针", readinessState:"就绪探针", ping:"Ping", pythonAi:"Python AI 服务", redis:"Redis 缓存" };
 
-  async function getJSON(path){
+  async function getJSON(path, acceptHttpError){
     var r = await fetch(path, { headers:{ Accept:"application/json" }, cache:"no-store" });
-    if(!r.ok) throw new Error(path+" -> "+r.status);
-    return r.json();
+    var data = await r.json();
+    // Actuator deliberately returns HTTP 503 when an optional dependency
+    // (currently Python AI) is down, while still returning a complete health
+    // document. Keep that document for the dashboard instead of calling it a
+    // transport failure.
+    if(!r.ok && !acceptHttpError) throw new Error(path+" -> "+r.status);
+    data.__httpStatus = r.status;
+    return data;
   }
   var metricCache = {};
   async function metric(name){
@@ -139,7 +145,7 @@
   async function renderHealth(){
     var grid=document.getElementById("health-grid"); grid.innerHTML="";
     var h;
-    try{ h = await getJSON("/actuator/health"); }
+    try{ h = await getJSON("/actuator/health", true); }
     catch(e){
       document.getElementById("overall-badge").textContent="连接失败";
       document.getElementById("overall-badge").className="badge down";
@@ -149,13 +155,15 @@
     }
     var up = h.status==="UP";
     var badge=document.getElementById("overall-badge");
-    badge.textContent = up?"服务正常 UP":"服务异常 "+h.status;
+    // A DOWN aggregate with a valid JSON body means the backend is reachable;
+    // it is not the same as a failed connection.
+    badge.textContent = up?"服务正常 UP":"后端可达 · 健康状态 "+h.status;
     badge.className = "badge"+(up?"":" down");
     document.getElementById("overall-dot").className = "pulse-dot"+(up?"":" down");
 
     var comps = h.components||{};
     Object.keys(comps).forEach(function(k){
-      var st = comps[k].status;
+      var st = comps[k] && comps[k].status ? comps[k].status : "UNKNOWN";
       var isUp = st==="UP";
       grid.appendChild(el(
         '<div class="card health-item"><span class="name"><span class="dot '+(isUp?"up":"down")+'"></span>'+

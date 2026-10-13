@@ -1,7 +1,6 @@
 {
   "dependencies": {
     "cn.tuanjie.ai.generators": "file:../.codely-cli/extensions/TJGenerators/Packages/cn.tuanjie.ai.generators",
-    "cn.tuanjie.shadergraph-mcptools": "file:../.codely-cli/extensions/ShaderGraphAI/Packages/cn.tuanjie.shadergraph-mcptools",
     "com.unity.collab-proxy": "2.7.1",
     "com.unity.feature.development": "1.0.1",
     "com.unity.inputsystem": "1.14.4-t1",
@@ -45,6 +44,6 @@
     "com.unity.modules.vr": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0",
-    "cn.tuanjie.codely.bridge": "file:../.codely.packages/cn.tuanjie.codely.bridge@1.0.85-785dea6a"
+    "cn.tuanjie.codely.bridge": "1.0.85"
   }
 }

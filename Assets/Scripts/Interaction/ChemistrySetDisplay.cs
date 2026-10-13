@@ -17,6 +17,7 @@ namespace ChemistryLab.Interaction
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoInstall()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (FindObjectOfType<ChemistrySetDisplay>() != null) return;
             var host = new GameObject("ChemVR Real Chemistry Set Display");
             host.AddComponent<ChemistrySetDisplay>();
@@ -24,6 +25,7 @@ namespace ChemistryLab.Interaction
 
         private void Start()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             LoadDisplay();
         }
 

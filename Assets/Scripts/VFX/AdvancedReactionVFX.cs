@@ -19,6 +19,7 @@ namespace ChemistryLab.VFX
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<AdvancedReactionVFX>() != null) return;
             var go = new GameObject("AdvancedReactionVFX");
             DontDestroyOnLoad(go);
@@ -38,24 +39,28 @@ namespace ChemistryLab.VFX
         /// <summary>触发屏幕震动</summary>
         public static void Shake(float duration = 0.3f, float magnitude = 0.05f)
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null) _instance.StartCoroutine(_instance.DoShake(duration, magnitude));
         }
 
         /// <summary>触发危险警告（屏幕边缘红色闪烁）</summary>
         public static void DangerWarning(float duration = 1f)
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null) _instance.StartCoroutine(_instance.DoDangerWarning(duration));
         }
 
         /// <summary>触发实验完成庆祝（彩带+闪光）</summary>
         public static void Celebrate()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null) _instance.StartCoroutine(_instance.DoCelebrate());
         }
 
         /// <summary>触发反应爆发（粒子+闪光+震动）</summary>
         public static void ReactionBurst(Vector3 position, Color color, float intensity = 1f)
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null) _instance.StartCoroutine(_instance.DoReactionBurst(position, color, intensity));
         }
 

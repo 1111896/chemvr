@@ -1,4 +1,4 @@
-﻿# ChemVR runtime smoke test.
+# ChemVR runtime smoke test.
 # Starts the packaged Spring Boot jar and checks the main HTTP endpoints.
 param(
     [int]$Port = 8080
@@ -70,50 +70,50 @@ try {
     for ($i = 0; $i -lt 90; $i++) {
         Start-Sleep -Seconds 1
         try {
-            $status = Get-Json "$base/api/vr/system/status"
+            $status = Get-Json "$base/api/v1/vr/system/status"
             if ($null -ne $status) { $ready = $true; break }
         } catch {
         }
     }
     if (-not $ready) { throw 'Backend did not become ready' }
 
-    $status = Get-Json "$base/api/vr/system/status"
+    $status = Get-Json "$base/api/v1/vr/system/status"
     Write-Output ('SYSTEM_STATUS=' + ($status | ConvertTo-Json -Compress -Depth 6))
 
     $dangerBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; operation='将水倒入浓硫酸' } | ConvertTo-Json
-    $danger = Post-Json "$base/api/vr/uploadOperation" $dangerBody
+    $danger = Post-Json "$base/api/v1/vr/uploadOperation" $dangerBody
     Write-Output ('DANGER_STATUS=' + ($danger | ConvertTo-Json -Compress -Depth 6))
 
     $interceptBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; dangerLevel=3; dangerType='水倒入浓硫酸'; message='AI已拦截水入酸操作' } | ConvertTo-Json
-    $intercept = Post-Json "$base/api/vr/danger/intercept" $interceptBody
+    $intercept = Post-Json "$base/api/v1/vr/danger/intercept" $interceptBody
     Write-Output ('DANGER_INTERCEPT=' + ($intercept | ConvertTo-Json -Compress -Depth 6))
 
     $safeBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; operation='将浓硫酸倒入水'; operationType='pour' } | ConvertTo-Json
-    $safe = Post-Json "$base/api/vr/uploadOperation" $safeBody
+    $safe = Post-Json "$base/api/v1/vr/uploadOperation" $safeBody
     Write-Output ('SAFE_STATUS=' + ($safe | ConvertTo-Json -Compress -Depth 6))
 
     $qaBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; question='浓硫酸应该怎么稀释'; source='text' } | ConvertTo-Json
-    $qa = Post-Json "$base/api/vr/qa" $qaBody
+    $qa = Post-Json "$base/api/v1/vr/qa" $qaBody
     Write-Output ('QA_ACCURATE=' + $qa.accurate)
     Write-Output ('QA_ANSWER_HEAD=' + $qa.answer.Substring(0, [Math]::Min(50, $qa.answer.Length)))
 
-    $speechStatus = Get-Json "$base/api/vr/speech/status"
-    $visionStatus = Get-Json "$base/api/vr/vision/status"
+    $speechStatus = Get-Json "$base/api/v1/vr/speech/status"
+    $visionStatus = Get-Json "$base/api/v1/vr/vision/status"
     Write-Output ('SPEECH_STATUS=' + ($speechStatus | ConvertTo-Json -Compress -Depth 6))
     Write-Output ('VISION_STATUS=' + ($visionStatus | ConvertTo-Json -Compress -Depth 6))
 
     $voiceFixture = New-FixedMonoWav
     $speechFields = @{ sampleRate=16000; studentId='smoke'; experimentId='exp_acid_dilution'; runId='speech-run-001' }
-    $speechRecognize = Post-AudioMultipart "$base/api/vr/speech/recognize" $voiceFixture 'voice_fixture_16k_mono.wav' $speechFields
+    $speechRecognize = Post-AudioMultipart "$base/api/v1/vr/speech/recognize" $voiceFixture 'voice_fixture_16k_mono.wav' $speechFields
     Write-Output ('SPEECH_RECOGNIZE=' + ($speechRecognize | ConvertTo-Json -Compress -Depth 6))
 
     $streamStartBody = @{ sessionId='smoke-speech-session'; sampleRate=16000; studentId='smoke'; experimentId='exp_acid_dilution'; runId='speech-run-002' } | ConvertTo-Json
-    $speechStreamStart = Post-Json "$base/api/vr/speech/stream/start" $streamStartBody
+    $speechStreamStart = Post-Json "$base/api/v1/vr/speech/stream/start" $streamStartBody
     Write-Output ('SPEECH_STREAM_START=' + ($speechStreamStart | ConvertTo-Json -Compress -Depth 6))
     if ($speechStreamStart.status -eq 'STARTED') {
         $chunkFields = @{ sessionId='smoke-speech-session'; studentId='smoke'; experimentId='exp_acid_dilution'; runId='speech-run-002' }
-        $speechStreamChunk = Post-AudioMultipart "$base/api/vr/speech/stream/chunk" ([byte[]](0, 0, 0, 0)) 'voice_fixture_16k_mono.pcm' $chunkFields
-        $speechStreamEnd = Post-Json "$base/api/vr/speech/stream/end" $streamStartBody
+        $speechStreamChunk = Post-AudioMultipart "$base/api/v1/vr/speech/stream/chunk" ([byte[]](0, 0, 0, 0)) 'voice_fixture_16k_mono.pcm' $chunkFields
+        $speechStreamEnd = Post-Json "$base/api/v1/vr/speech/stream/end" $streamStartBody
         Write-Output ('SPEECH_STREAM_CHUNK=' + ($speechStreamChunk | ConvertTo-Json -Compress -Depth 6))
         Write-Output ('SPEECH_STREAM_END=' + ($speechStreamEnd | ConvertTo-Json -Compress -Depth 6))
     }
@@ -125,22 +125,22 @@ try {
     }
 
     $scoreBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; score=85; maxScore=100; completedSteps=6; totalSteps=6; dangerCount=2; durationSeconds=120; details='smoke' } | ConvertTo-Json
-    $score = Post-Json "$base/api/vr/submitScore" $scoreBody
+    $score = Post-Json "$base/api/v1/vr/submitScore" $scoreBody
     Write-Output ('SUBMIT_SCORE=' + ($score | ConvertTo-Json -Compress -Depth 6))
 
     $proceedBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; dangerLevel=3; dangerType='水倒入浓硫酸'; message='水倒入浓硫酸危险事件'; studentProceeded=$true } | ConvertTo-Json
-    $proceed = Post-Json "$base/api/vr/danger/report" $proceedBody
+    $proceed = Post-Json "$base/api/v1/vr/danger/report" $proceedBody
     Write-Output ('DANGER_PROCEED=' + ($proceed | ConvertTo-Json -Compress -Depth 6))
 
     $progressBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; experimentName='浓硫酸稀释安全实验'; currentStep=3; totalSteps=6; progress=50; score=68; status='IN_PROGRESS' } | ConvertTo-Json
-    $progress = Post-Json "$base/api/vr/progress" $progressBody
+    $progress = Post-Json "$base/api/v1/vr/progress" $progressBody
     Write-Output ('VR_PROGRESS=' + ($progress | ConvertTo-Json -Compress -Depth 6))
 
     $realtime = Get-Json "$base/api/teacher/realtime"
     Write-Output ('INTEGRATION=' + ($realtime.integration | ConvertTo-Json -Compress -Depth 8))
 
     $cancelBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; dangerLevel=3; dangerType='水倒入浓硫酸'; message='水倒入浓硫酸危险事件'; studentProceeded=$false } | ConvertTo-Json
-    $cancel = Post-Json "$base/api/vr/danger/report" $cancelBody
+    $cancel = Post-Json "$base/api/v1/vr/danger/report" $cancelBody
     Write-Output ('DANGER_CANCEL=' + ($cancel | ConvertTo-Json -Compress -Depth 6))
 
     $dangerLogs = Get-Json "$base/api/teacher/dangerLogs"
@@ -153,7 +153,7 @@ try {
     Write-Output ('INTERCEPT_RECORDED=' + @($interceptRecorded).Count)
 
     $offlineBody = @{ studentId='smoke'; question='中和反应是什么'; source='offline' } | ConvertTo-Json
-    $offlineQa = Post-Json "$base/api/vr/qa/offline" $offlineBody
+    $offlineQa = Post-Json "$base/api/v1/vr/qa/offline" $offlineBody
     Write-Output ('OFFLINE_QA_ANSWER_HEAD=' + $offlineQa.answer.Substring(0, [Math]::Min(40, $offlineQa.answer.Length)))
 
     Add-Type -AssemblyName System.Drawing
@@ -168,7 +168,7 @@ try {
     $ms.Dispose()
     $frameData = [Convert]::ToBase64String($jpegBytes)
     $visionFrameBody = @{ frameData=$frameData; width=64; height=64; context=@{ studentId='smoke'; currentGesture='None'; detectedObjectCount=0; dangerEventCount=0 } } | ConvertTo-Json -Depth 6
-    $visionFrame = Post-Json "$base/api/vr/vision/frame" $visionFrameBody
+    $visionFrame = Post-Json "$base/api/v1/vr/vision/frame" $visionFrameBody
     Write-Output ('VISION_FRAME_STATUS=' + $visionFrame.status)
     Write-Output ('VISION_FRAME_ENGINE=' + $visionFrame.engine)
 

@@ -47,6 +47,15 @@ namespace ChemistryLab.UI
 
         private void Start()
         {
+            if (!ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled)
+            {
+                _flow = ServiceLocator.Get<ExperimentFlowController>();
+                _danger = ServiceLocator.Get<DangerWarningController>();
+                _visualizer = ServiceLocator.Get<Visualizer>();
+                SubscribeToEvents();
+                return;
+            }
+
             if (FindObjectOfType<VRWorldSpaceUI>() == null)
             {
                 enabled = false;
@@ -57,19 +66,22 @@ namespace ChemistryLab.UI
             _danger = ServiceLocator.Get<DangerWarningController>();
             _visualizer = ServiceLocator.Get<Visualizer>();
 
-            if (_flow != null)
-            {
-                _flow.OnStepStarted += HandleStepStarted;
-                _flow.OnStepCompleted += HandleStepCompleted;
-            }
-
-            if (_danger != null)
-                _danger.OnDangerWarning += HandleDangerWarning;
+            SubscribeToEvents();
 
             ConfigureCamera();
             ConfigureEnvironment();
             CreateFocusLight();
             RefreshFocusTarget();
+        }
+
+        private void SubscribeToEvents()
+        {
+            if (_flow != null)
+            {
+                _flow.OnStepStarted += HandleStepStarted;
+                _flow.OnStepCompleted += HandleStepCompleted;
+            }
+            if (_danger != null) _danger.OnDangerWarning += HandleDangerWarning;
         }
 
         private void Update()
@@ -118,6 +130,7 @@ namespace ChemistryLab.UI
 
         private void ConfigureEnvironment()
         {
+            if (!ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.035f, 0.055f, 0.058f, 1f);
             RenderSettings.ambientIntensity = 0.7f;
@@ -142,6 +155,7 @@ namespace ChemistryLab.UI
 
         private void CreateFocusLight()
         {
+            if (!ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (!enablePresentationLights || _focusLight != null) return;
 
             GameObject lightObject = new GameObject("ChemVR Focus Light");

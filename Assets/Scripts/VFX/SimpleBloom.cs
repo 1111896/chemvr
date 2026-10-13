@@ -21,6 +21,7 @@ namespace ChemistryLab.VFX
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             var go = new GameObject("BloomHelper");
             go.AddComponent<BloomHelper>();
         }

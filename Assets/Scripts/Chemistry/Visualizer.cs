@@ -34,8 +34,11 @@ namespace ChemistryLab
 
         void Start()
         {
-            EnsureDefaultEffectTemplates();
-            InitializePools();
+            if (ChemVRRuntimeFreeze.RuntimeVisualBackfillsEnabled)
+            {
+                EnsureDefaultEffectTemplates();
+                InitializePools();
+            }
         }
 
         void Update()

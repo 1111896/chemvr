@@ -70,7 +70,8 @@ namespace ChemistryLab.VFX
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.material = new Material(Shader.Find("Particles/Standard Unlit"));
             renderer.material.SetFloat("_Mode", 2); // Fade
-            renderer.startColor = new Color(0.85f, 0.92f, 1f, 0.5f);
+            Color color = new(0.85f, 0.92f, 1f, 0.5f);
+            
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
 
             ps.Play();

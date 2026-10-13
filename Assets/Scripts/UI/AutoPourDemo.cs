@@ -4,6 +4,7 @@ using UnityEngine;
 using ChemistryLab;
 using ChemistryLab.Core;
 using ChemistryLab.AI;
+using ChemistryLab.Stations;
 
 namespace ChemistryLab.UI
 {
@@ -15,6 +16,8 @@ namespace ChemistryLab.UI
     public class AutoPourDemo : MonoBehaviour
     {
         private Coroutine _demo;
+        private bool _pourSucceeded;
+        private bool _lastPourSucceeded;
         private DangerWarningController _dangerController;
         private DangerWarningEvent _pendingDangerEvent;
         private bool _waitingForDangerDecision;
@@ -33,6 +36,8 @@ namespace ChemistryLab.UI
         private GameObject _activeDangerAfterglow;
         private LiquidContainer _dangerAfterglowTarget;
         private Color _dangerAfterglowBaseColor;
+        private LiquidContainer _experimentReceiver;
+        private string _receiverExperimentId = string.Empty;
 
         private const string ShowcaseWaterContainerName = "Water Beaker";
         private const string ShowcaseAcidContainerName = "Acid Beaker";
@@ -129,6 +134,7 @@ namespace ChemistryLab.UI
         private void HandleDangerCancelled(DangerWarningEvent dangerEvent)
         {
             if (!_waitingForDangerDecision || dangerEvent != _pendingDangerEvent) return;
+            _lastPourSucceeded = false;
             UnsubscribeDangerDecision();
         }
 
@@ -183,6 +189,10 @@ namespace ChemistryLab.UI
             ClearDangerAfterglow(true);
             UnsubscribeDangerDecision();
             _dangerExperienceApproved = false;
+            _experimentReceiver = null;
+            _receiverExperimentId = string.Empty;
+            _pourSucceeded = false;
+            _lastPourSucceeded = false;
         }
 
         public static void ResetAllForReplay()
@@ -190,13 +200,16 @@ namespace ChemistryLab.UI
             Object.FindObjectOfType<AutoPourDemo>()?.ResetForReplay();
         }
 
+        public static void CancelCurrentPour()
+        {
+            AutoPourDemo demo = Object.FindObjectOfType<AutoPourDemo>();
+            if (demo != null && (demo._demo != null || demo._waitingForDangerDecision))
+                demo.ResetForReplay();
+        }
+
         public void RunDemo(bool acidIntoWater)
         {
-            if (_demo != null)
-            {
-                StopCoroutine(_demo);
-                _demo = null;
-            }
+            if (_demo != null || _waitingForDangerDecision) return;
             // The approval flag is set only by the DangerWarningController
             // callback. A direct call to RunDemo(false) can never bypass the
             // confirmation protocol.
@@ -206,28 +219,59 @@ namespace ChemistryLab.UI
                 return;
             }
             if (acidIntoWater) _dangerExperienceApproved = false;
-            _demo = StartCoroutine(PourRoutine(acidIntoWater));
+            _lastPourSucceeded = false;
+            _demo = StartCoroutine(TrackPourRoutine(PourRoutine(acidIntoWater)));
         }
 
         public static void PlayPour(LiquidType sourceType, LiquidType targetType)
         {
-            AutoPourDemo demo = Object.FindObjectOfType<AutoPourDemo>();
-            if (demo == null)
+            GetOrCreateDemo().RunPour(sourceType, targetType);
+        }
+
+        public static IEnumerator PlayPourAndWait(LiquidType sourceType, LiquidType targetType, System.Action<bool> completed)
+        {
+            AutoPourDemo demo = GetOrCreateDemo();
+            if (demo._demo != null || demo._waitingForDangerDecision)
             {
-                GameObject go = new GameObject("AutoPourDemo");
-                demo = go.AddComponent<AutoPourDemo>();
+                completed?.Invoke(false);
+                yield break;
             }
 
+            demo._lastPourSucceeded = false;
             demo.RunPour(sourceType, targetType);
+            float elapsed = 0f;
+            const float timeoutSeconds = 30f;
+            while ((demo._demo != null || demo._waitingForDangerDecision) && elapsed < timeoutSeconds)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            bool success = elapsed < timeoutSeconds && demo._lastPourSucceeded;
+            if (!success && elapsed >= timeoutSeconds) demo.ResetForReplay();
+            completed?.Invoke(success);
+        }
+
+        private static AutoPourDemo GetOrCreateDemo()
+        {
+            AutoPourDemo demo = Object.FindObjectOfType<AutoPourDemo>();
+            if (demo != null) return demo;
+            var go = new GameObject("AutoPourDemo");
+            return go.AddComponent<AutoPourDemo>();
+        }
+
+        private IEnumerator TrackPourRoutine(IEnumerator routine)
+        {
+            _pourSucceeded = false;
+            yield return routine;
+            _lastPourSucceeded = _pourSucceeded;
+            _demo = null;
         }
 
         public void RunPour(LiquidType sourceType, LiquidType targetType)
         {
-            if (_demo != null)
-            {
-                StopCoroutine(_demo);
-                _demo = null;
-            }
+            if (_demo != null || _waitingForDangerDecision) return;
+            _lastPourSucceeded = false;
             ReactionResult plannedReaction = ChemicalReaction.GetReactionResult(targetType, sourceType);
             if (plannedReaction != null && plannedReaction.isDangerous && !_dangerExperienceApproved)
             {
@@ -236,7 +280,7 @@ namespace ChemistryLab.UI
             }
             if (plannedReaction == null || !plannedReaction.isDangerous)
                 _dangerExperienceApproved = false;
-            _demo = StartCoroutine(PourRoutine(sourceType, targetType));
+            _demo = StartCoroutine(TrackPourRoutine(PourRoutine(sourceType, targetType)));
         }
 
         private static string ResolveDangerType(LiquidType sourceType, LiquidType targetType)
@@ -273,6 +317,10 @@ namespace ChemistryLab.UI
                 Debug.LogError($"AutoPourDemo: cannot find a valid source/target pair for {sourceType} -> {targetType}");
                 yield break;
             }
+
+            Debug.Log($"[ChemVR][Demo] Pour pair: {source.name} at {source.transform.position} -> {target.name} at {target.transform.position}", this);
+            if (targetType == LiquidType.None)
+                _experimentReceiver = target;
 
             float desiredSourceVolume = sourceType == LiquidType.ConcentratedSulfuricAcid ? 150f
                 : sourceType == LiquidType.Water ? 180f
@@ -447,6 +495,7 @@ namespace ChemistryLab.UI
 
             if (!showDangerConsequence)
                 StartCoroutine(FlashTarget(target, targetInitialType == LiquidType.Water && sourceType == LiquidType.ConcentratedSulfuricAcid));
+            _pourSucceeded = true;
         }
 
         private sealed class StreamVisual
@@ -476,10 +525,10 @@ namespace ChemistryLab.UI
             main.maxParticles = 180;
             main.startLifetime = 0.38f;
             main.startSpeed = 0.25f;
-            main.startSize = 0.018f;
+            main.startSize = 0.034f;
             main.startColor = color;
             var emission = droplets.emission;
-            emission.rateOverTime = 85f;
+            emission.rateOverTime = 120f;
             var shape = droplets.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
             shape.angle = 6f;
@@ -519,7 +568,10 @@ namespace ChemistryLab.UI
 
             visual.stream.position = (start + end) * 0.5f;
             visual.stream.rotation = Quaternion.FromToRotation(Vector3.up, delta.normalized);
-            visual.stream.localScale = new Vector3(0.018f, length * 0.5f, 0.018f);
+            // The original 18 mm stream is effectively sub-pixel in a Quest
+            // mirror at a two-metre station distance. Keep the effect stylized
+            // but large enough to read clearly in both eyes.
+            visual.stream.localScale = new Vector3(0.038f, length * 0.5f, 0.038f);
             if (visual.droplets != null) visual.droplets.transform.position = start;
         }
 
@@ -653,7 +705,7 @@ namespace ChemistryLab.UI
             go.name = "AutoPourPourerVisual";
             go.transform.position = position;
             go.transform.rotation = Quaternion.identity;
-            go.transform.localScale = new Vector3(0.07f, 0.09f, 0.07f);
+            go.transform.localScale = new Vector3(0.11f, 0.15f, 0.11f);
 
             Collider collider = go.GetComponent<Collider>();
             if (collider != null)
@@ -675,6 +727,11 @@ namespace ChemistryLab.UI
                 {
                     Material material = new Material(shader);
                     material.color = color;
+                    if (material.HasProperty("_EmissionColor"))
+                    {
+                        material.EnableKeyword("_EMISSION");
+                        material.SetColor("_EmissionColor", color * 0.55f);
+                    }
                     material.SetFloat("_Mode", 3f);
                     material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
                     material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
@@ -755,14 +812,22 @@ namespace ChemistryLab.UI
             }
         }
 
-        private static LiquidContainer FindContainerForType(LiquidType liquidType)
+        private LiquidContainer FindContainerForType(LiquidType liquidType)
         {
+            if (_experimentReceiver != null && _experimentReceiver.gameObject.activeInHierarchy &&
+                _experimentReceiver.type == liquidType)
+                return _experimentReceiver;
+
+            Transform stationRoot = FindCurrentExperimentStationRoot();
+            LiquidContainer stationMatch = FindBestContainerInRoot(stationRoot, liquidType, null);
+            if (stationMatch != null) return stationMatch;
+
             string preferredName = liquidType == LiquidType.Water ? ShowcaseWaterContainerName :
                 liquidType == LiquidType.ConcentratedSulfuricAcid ? ShowcaseAcidContainerName : string.Empty;
             if (!string.IsNullOrEmpty(preferredName))
             {
                 GameObject preferredObject = GameObject.Find(preferredName);
-                LiquidContainer preferred = preferredObject != null ? preferredObject.GetComponent<LiquidContainer>() : null;
+                LiquidContainer preferred = ResolveBestContainer(preferredObject);
                 if (preferred != null) return preferred;
             }
 
@@ -783,39 +848,124 @@ namespace ChemistryLab.UI
             return fallback;
         }
 
-        private static LiquidContainer FindSafeTargetForPour(LiquidContainer source, LiquidType sourceType)
+        private Transform FindCurrentExperimentStationRoot()
         {
+            ExperimentFlowController flow = ServiceLocator.Get<ExperimentFlowController>();
+            if (flow == null) flow = Object.FindObjectOfType<ExperimentFlowController>();
+            string experimentId = flow != null && flow.CurrentExperiment != null
+                ? flow.CurrentExperiment.id
+                : string.Empty;
+            if (!string.Equals(_receiverExperimentId, experimentId, System.StringComparison.Ordinal))
+            {
+                _experimentReceiver = null;
+                _receiverExperimentId = experimentId;
+            }
+            ChemVRStationRef station = string.IsNullOrEmpty(experimentId)
+                ? null
+                : ChemVRStationRef.FindStation(experimentId);
+            return station != null ? station.transform : null;
+        }
+
+        private static LiquidContainer FindBestContainerInRoot(Transform root, LiquidType type, LiquidContainer exclude)
+        {
+            if (root == null) return null;
+            LiquidContainer[] candidates = root.GetComponentsInChildren<LiquidContainer>(true);
+            LiquidContainer best = null;
+            float bestScore = float.MaxValue;
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                LiquidContainer candidate = candidates[i];
+                if (candidate == null || candidate == exclude || candidate.type != type ||
+                    !candidate.gameObject.activeInHierarchy) continue;
+
+                // Prefer the vessel with liquid for reagent roles, and the
+                // closest receiver for empty/product roles.
+                float score = (type == LiquidType.None && exclude != null
+                    ? Vector3.Distance(candidate.transform.position, exclude.transform.position)
+                    : (candidate.volume > 0.01f ? 0f : 10f));
+                if (score < bestScore)
+                {
+                    best = candidate;
+                    bestScore = score;
+                }
+            }
+            return best;
+        }
+
+        private static LiquidContainer ResolveBestContainer(GameObject host)
+        {
+            if (host == null) return null;
+            LiquidContainer best = null;
+            int bestScore = int.MinValue;
+            foreach (LiquidContainer candidate in host.GetComponents<LiquidContainer>())
+            {
+                if (candidate == null) continue;
+                int score = (candidate.volume > 0.01f ? 4 : 0) +
+                            (candidate.type != LiquidType.None ? 2 : 0) +
+                            (candidate.liquidRenderer != null ? 1 : 0);
+                if (score > bestScore) { best = candidate; bestScore = score; }
+            }
+            return best;
+        }
+
+        private LiquidContainer FindSafeTargetForPour(LiquidContainer source, LiquidType sourceType)
+        {
+            Transform stationRoot = FindCurrentExperimentStationRoot();
+            LiquidContainer stationReceiver = FindBestContainerInRoot(stationRoot, LiquidType.None, source);
+            if (stationReceiver != null) return stationReceiver;
+
             LiquidContainer[] containers = Object.FindObjectsOfType<LiquidContainer>(true);
-            LiquidContainer fallback = null;
+            LiquidContainer nearestReceiver = null;
+            float nearestDistance = float.MaxValue;
             for (int i = 0; i < containers.Length; i++)
             {
                 LiquidContainer container = containers[i];
                 if (container == null || container == source) continue;
-                if (container.type == sourceType) return container;
-                if (container.type == LiquidType.None && fallback == null) fallback = container;
+                if (container.type != LiquidType.None) continue;
+                if (!container.gameObject.activeInHierarchy) continue;
+                float distance = Vector3.Distance(source.transform.position, container.transform.position);
+                if (distance < nearestDistance)
+                {
+                    nearestReceiver = container;
+                    nearestDistance = distance;
+                }
             }
+            if (nearestReceiver != null) return nearestReceiver;
+
+            // Never animate into an inactive receiver when a visible active
+            // vessel is available. If the scene has no empty vessel, use the
+            // nearest active chemically compatible receiver.
+            LiquidContainer compatibleReceiver = null;
+            float compatibleDistance = float.MaxValue;
             for (int i = 0; i < containers.Length; i++)
             {
                 LiquidContainer container = containers[i];
-                if (container != null && container != source && container.type != sourceType)
+                if (container != null && container != source && container.gameObject.activeInHierarchy && container.type != sourceType)
                 {
                     if (ChemicalReaction.GetReactionResult(container.type, sourceType) == null)
-                        return container;
+                    {
+                        float distance = Vector3.Distance(source.transform.position, container.transform.position);
+                        if (distance < compatibleDistance)
+                        {
+                            compatibleReceiver = container;
+                            compatibleDistance = distance;
+                        }
+                    }
                 }
             }
-            return fallback;
+            return compatibleReceiver;
         }
 
-        private static LiquidContainer FindContainer(string objectName, LiquidType liquidType)
+        private LiquidContainer FindContainer(string objectName, LiquidType liquidType)
         {
             if (string.IsNullOrEmpty(objectName)) return FindContainerForType(liquidType);
             GameObject namedObject = GameObject.Find(objectName);
             if (namedObject != null)
             {
-                LiquidContainer namedContainer = namedObject.GetComponent<LiquidContainer>();
+                LiquidContainer namedContainer = ResolveBestContainer(namedObject);
                 if (namedContainer == null)
                 {
-                    namedContainer = namedObject.AddComponent<LiquidContainer>();
+                    return null;
                 }
 
                 if (namedContainer.type == LiquidType.None)

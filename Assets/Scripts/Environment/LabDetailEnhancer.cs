@@ -15,6 +15,7 @@ namespace ChemistryLab.Environment
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<LabDetailEnhancer>() != null) return;
             var go = new GameObject("LabDetailEnhancer");
             DontDestroyOnLoad(go);
@@ -24,6 +25,7 @@ namespace ChemistryLab.Environment
 
         private void Enhance()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_enhanced) return;
             _enhanced = true;
 

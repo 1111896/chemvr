@@ -20,6 +20,7 @@ namespace ChemistryLab.VFX
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
+            if (!ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<VFXEventBridge>() != null) return;
             var go = new GameObject("VFXEventBridge");
             DontDestroyOnLoad(go);

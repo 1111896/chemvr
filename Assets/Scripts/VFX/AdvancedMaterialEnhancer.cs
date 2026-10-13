@@ -18,6 +18,7 @@ namespace ChemistryLab.VFX
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<AdvancedMaterialEnhancer>() != null) return;
             var go = new GameObject("AdvancedMaterialEnhancer");
             DontDestroyOnLoad(go);
@@ -27,6 +28,7 @@ namespace ChemistryLab.VFX
 
         private void EnhanceAll()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_enhanced) return;
             _enhanced = true;
 

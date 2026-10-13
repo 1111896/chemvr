@@ -46,8 +46,8 @@ adb logcat -s Unity | Select-String -Pattern "ChemVR|danger|error"
 ## 4. 部署清单（接《真机验收操作指引》）
 
 1. 后端 jar 打包并在电脑上启动（监听 0.0.0.0:8080）。
-2. 头显与电脑同一 Wi-Fi；在头显浏览器打开 `http://<电脑局域网IP>:8080/api/vr/system/status` 验证可达。
-3. Unity 内后端地址改为电脑局域网 IP（`AppConfig`/`AppEnvironment` 相关配置），重新构建 APK 或启用运行时切换。
+2. 头显与电脑连接同一 Wi-Fi；当前电脑 WLAN 地址为 `172.24.44.108`。在头显浏览器打开 `http://172.24.44.108:8080/api/v1/vr/system/status`，应返回系统状态 JSON。
+3. `Assets/Resources/AppConfig.asset` 已分别配置 PC 的 `serverUrl=http://localhost:8080` 和 Quest 的 `androidServerUrl=http://172.24.44.108:8080`。Python AI/TTS 辅助服务分别使用 `aiServerUrl=http://localhost:8090` 与 `androidAiServerUrl=http://172.24.44.108:8090`。IP 变化后更新 Android 地址并重新构建 APK。
 4. 按 21 项验收表逐项执行并回填证据。
 
 ## 5. 验证通过标准

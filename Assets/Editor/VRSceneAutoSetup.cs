@@ -84,6 +84,7 @@ namespace ChemistryLab.Editor
             cameraOffset.transform.localRotation = Quaternion.identity;
 
             GameObject mainCamera = GameObject.Find("Main Camera");
+            GameObject cameraForOrigin = mainCamera;
             if (mainCamera != null)
             {
                 mainCamera.transform.SetParent(cameraOffset.transform);
@@ -107,8 +108,9 @@ namespace ChemistryLab.Editor
             else
             {
                 GameObject vrCamera = new GameObject("Main Camera");
-                vrCamera.transform.SetParent(cameraOffset.transform);
+                vrCamera.transform.SetParent(cameraOffset.transform, false);
                 vrCamera.transform.localPosition = new Vector3(0f, 1.36144f, 0f);
+                cameraForOrigin = vrCamera;
 
                 Camera cam = vrCamera.AddComponent<Camera>();
                 cam.stereoTargetEye = StereoTargetEyeMask.Both;
@@ -117,6 +119,12 @@ namespace ChemistryLab.Editor
                 vrCamera.AddComponent<AudioListener>();
 
                 Debug.Log("  ✔ 已创建新的 VR Main Camera");
+            }
+
+            if (cameraForOrigin != null)
+            {
+                xrOrigin.Camera = cameraForOrigin.GetComponent<Camera>();
+                Debug.Log("  ✔ XROrigin.Camera 已绑定到 Main Camera");
             }
 
             CreateVRController("Left Controller", cameraOffset.transform, XRNode.LeftHand, new Vector3(-0.2f, 1.0f, 0.4f));

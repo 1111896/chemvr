@@ -121,7 +121,8 @@ namespace ChemistryLab.UI
                 _hasMenuCameraPose = true;
             }
             var mouseController = FindObjectOfType<DesktopMouseLabController>();
-            if (mouseController != null) mouseController.SetCameraMotionLocked(true);
+            // 选择面板不应锁死桌面观察机位；用户仍需用 WASD/右键检查实验台。
+            if (mouseController != null) mouseController.SetCameraMotionLocked(false);
 
             EnsureDesktopEventSystem();
             BuildHud();
@@ -407,7 +408,7 @@ namespace ChemistryLab.UI
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
 
-            var root = CreateRect("HudRoot", _canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var root = CreateRect("UiRoot", _canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _rootBackdrop = root.gameObject.AddComponent<Image>();
             _rootBackdropColor = new Color(0.03f, 0.06f, 0.10f, 0.35f);
             _rootBackdrop.color = _rootBackdropColor;
@@ -421,62 +422,267 @@ namespace ChemistryLab.UI
             BuildDangerModal(root);
 
             VRUIStyle.ApplyToRoot(_canvasGo.transform);
+            // ApplyToRoot 会把全屏背景改成半透明 GlassPanel；选择界面需要干净、不透明的深色底，
+            // 彻底遮挡 3D（含通风橱发光条），让卡片成为视觉焦点。
+            ForceFullScreen(root);
+            if (_selectionPanel != null)
+            {
+                ForceFullScreen(_selectionPanel.transform as RectTransform);
+                var bgImg = _selectionPanel.GetComponent<Image>();
+                bgImg.sprite = null;
+                bgImg.type = Image.Type.Simple;
+                bgImg.color = new Color(0.014f, 0.030f, 0.058f, 1f);
+            }
             TMPFontSafety.ApplyToAllText();
             ApplyShowcaseCaptureMode();
+            ApplyPanelVisibility();
         }
 
         private void BuildSelectionPanel(RectTransform root)
         {
+            // 半透明背景：让 3D 实验室隐约可见，保持沉浸感（而非整屏不透明遮挡）
             _selectionPanel = CreatePanel("ExperimentSelectionPage", root, Vector2.zero, Vector2.one,
-                Vector2.zero, Vector2.zero, new Color(0.015f, 0.035f, 0.065f, 0.97f)).gameObject;
-            _selectionPanel.GetComponent<Image>().raycastTarget = true;
-            CreateText("SelectionTitle", _selectionPanel.transform, "选择本次化学实验", 38,
+                Vector2.zero, Vector2.zero, new Color(0.012f, 0.028f, 0.052f, 0.72f)).gameObject;
+            var backdropImage = _selectionPanel.GetComponent<Image>();
+            backdropImage.raycastTarget = true;
+            backdropImage.sprite = null;
+            backdropImage.type = Image.Type.Simple;
+
+            // 顶部压暗渐变条（承托标题）
+            var topShade = CreatePanel("TopShade", _selectionPanel.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -170f), new Vector2(0f, 0f),
+                new Color(0f, 0f, 0f, 0.32f));
+            topShade.GetComponent<Image>().sprite = null; topShade.GetComponent<Image>().type = Image.Type.Simple;
+
+            CreateText("SelectionTitle", _selectionPanel.transform, "选择本次化学实验", 40,
                 TextAlignmentOptions.Center, Color.white, new Vector2(0.08f, 1f), new Vector2(0.92f, 1f),
-                new Vector2(0f, -44f), new Vector2(0f, -112f));
+                new Vector2(0f, -40f), new Vector2(0f, -104f));
+            var titleText = _selectionPanel.transform.Find("SelectionTitle").GetComponent<TMP_Text>();
+            if (titleText != null) titleText.fontStyle = FontStyles.Bold;
+
             CreateText("SelectionSubtitle", _selectionPanel.transform, "选择后将切换到对应实验台固定视角", 20,
                 TextAlignmentOptions.Center, VRUIStyle.SecondaryText, new Vector2(0.08f, 1f), new Vector2(0.92f, 1f),
-                new Vector2(0f, -110f), new Vector2(0f, -150f));
+                new Vector2(0f, -106f), new Vector2(0f, -142f));
 
             ExperimentDefinition[] experiments = _flow != null ? _flow.availableExperiments : null;
+            var entranceGroups = new List<CanvasGroup>();
+            var entranceRects = new List<RectTransform>();
             if (experiments != null)
             {
                 const int columns = 4;
-                const float cardWidth = 310f;
-                const float cardHeight = 270f;
-                const float gapX = 20f;
-                const float gapY = 18f;
-                float startX = 130f;
-                float startY = -178f;
+                const float cardWidth = 312f;
+                const float cardHeight = 262f;
+                const float gapX = 24f;
+                const float gapY = 24f;
+                float totalWidth = columns * cardWidth + (columns - 1) * gapX;
+                float startX = -totalWidth / 2f + cardWidth / 2f;
+                float startY = -182f;
                 for (int i = 0; i < experiments.Length; i++)
                 {
                     ExperimentDefinition experiment = experiments[i];
                     if (experiment == null) continue;
                     int index = i;
-                    Vector2 position = new Vector2(startX + (i % columns) * (cardWidth + gapX),
-                        startY - (i / columns) * (cardHeight + gapY));
-                    Button card = CreateButton("ExperimentCard_" + i, _selectionPanel.transform,
-                        "", new Vector2(0f, 1f), new Vector2(0f, 1f), position,
-                        new Vector2(cardWidth, cardHeight), () => ChooseExperiment(index));
-                    Image cardImage = card.GetComponent<Image>();
-                    if (cardImage != null) cardImage.color = new Color(0.07f, 0.14f, 0.22f, 0.98f);
-                    TMP_Text label = card.GetComponentInChildren<TMP_Text>();
-                    if (label != null)
-                    {
-                        label.text = experiment.displayName + "\n\n" + experiment.category + " · " + experiment.difficulty +
-                            " · " + experiment.estimatedMinutes + "分钟\n\n" + experiment.description;
-                        label.fontSize = 19f;
-                        label.alignment = TextAlignmentOptions.TopLeft;
-                        label.enableWordWrapping = true;
-                        label.overflowMode = TextOverflowModes.Ellipsis;
-                        label.margin = new Vector4(16f, 16f, 14f, 12f);
-                    }
-                    VRUIStyle.ApplyToButton(card);
+                    int row = i / columns;
+                    int col = i % columns;
+                    // 以顶部中心为锚，整体水平居中
+                    Vector2 position = new Vector2(startX + col * (cardWidth + gapX),
+                        startY - row * (cardHeight + gapY));
+                    RectTransform card = BuildExperimentCard(_selectionPanel.transform, position,
+                        new Vector2(cardWidth, cardHeight), experiment, () => ChooseExperiment(index));
+                    var cg = card.GetComponent<CanvasGroup>();
+                    entranceGroups.Add(cg);
+                    entranceRects.Add(card);
                 }
             }
 
+            // 底部提示
             CreateText("SelectionHint", _selectionPanel.transform, "选中实验后，可点击桌边导师开始或选择逐步带做", 17,
                 TextAlignmentOptions.Center, VRUIStyle.MutedText, new Vector2(0.05f, 0f), new Vector2(0.95f, 0f),
-                new Vector2(0f, 28f), new Vector2(0f, 62f));
+                new Vector2(0f, 24f), new Vector2(0f, 56f));
+
+            StartCoroutine(PlayCardEntrance(entranceGroups, entranceRects));
+        }
+
+        /// <summary>
+        /// 构建一张分层实验卡片，使用 VerticalLayoutGroup 自动堆叠内容（健壮、不错位）。
+        /// </summary>
+        private RectTransform BuildExperimentCard(Transform parent, Vector2 position, Vector2 size,
+            ExperimentDefinition experiment, Action onClick)
+        {
+            Color accent = GetExperimentAccent(experiment);
+            bool highRisk = IsHighRisk(experiment);
+
+            var go = new GameObject("ExperimentCard_" + experiment.id, typeof(RectTransform), typeof(Image),
+                typeof(Button), typeof(CanvasGroup));
+            go.transform.SetParent(parent, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+
+            var bg = go.GetComponent<Image>();
+            bg.sprite = VRUIStyle.RoundedRect;
+            bg.type = Image.Type.Sliced;
+            bg.raycastTarget = true;
+            bg.color = new Color(0.05f, 0.10f, 0.17f, 0.98f);
+
+            var button = go.GetComponent<Button>();
+            button.targetGraphic = bg;
+            var colors = button.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.18f, 1.18f, 1.18f, 1f);
+            colors.pressedColor = new Color(0.85f, 0.92f, 1f, 1f);
+            colors.selectedColor = Color.white;
+            colors.fadeDuration = 0.12f;
+            button.colors = colors;
+            if (onClick != null) button.onClick.AddListener(() => onClick());
+
+            // 左侧彩色等级条（卡片直接子对象，不进入布局 Content）
+            var stripGo = new GameObject("AccentStrip", typeof(RectTransform), typeof(Image));
+            stripGo.transform.SetParent(go.transform, false);
+            var stripRect = stripGo.GetComponent<RectTransform>();
+            stripRect.anchorMin = Vector2.zero; stripRect.anchorMax = new Vector2(0, 1);
+            stripRect.offsetMin = new Vector2(0, 12); stripRect.offsetMax = new Vector2(6, -12);
+            var stripImg = stripGo.GetComponent<Image>();
+            stripImg.sprite = null; stripImg.type = Image.Type.Simple;
+            stripImg.raycastTarget = false; stripImg.color = accent;
+
+            // Content 容器（承载布局，隔离装饰对象）
+            var contentGo = new GameObject("Content", typeof(RectTransform));
+            contentGo.transform.SetParent(go.transform, false);
+            var contentRect = contentGo.GetComponent<RectTransform>();
+            contentRect.anchorMin = Vector2.zero; contentRect.anchorMax = Vector2.one;
+            contentRect.offsetMin = new Vector2(8, 6); contentRect.offsetMax = new Vector2(-8, -6);
+
+            var vlg = contentGo.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(14, 10, 10, 10);
+            vlg.spacing = 8f;
+            vlg.childAlignment = TextAnchor.UpperLeft;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            // ① 标题行（水平：标题 + 弹性 + 高危角标）
+            var headerGo = new GameObject("HeaderRow", typeof(RectTransform));
+            headerGo.transform.SetParent(contentGo.transform, false);
+            var headerHlg = headerGo.AddComponent<HorizontalLayoutGroup>();
+            headerHlg.spacing = 8; headerHlg.childAlignment = TextAnchor.MiddleLeft;
+            headerHlg.childControlWidth = true; headerHlg.childControlHeight = true;
+            headerHlg.childForceExpandWidth = false; headerHlg.childForceExpandHeight = false;
+            headerGo.AddComponent<LayoutElement>().preferredHeight = 34;
+
+            var heading = CreateText("CardHeading", headerGo.transform, experiment.displayName, 22f,
+                TextAlignmentOptions.MidlineLeft, Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            heading.fontStyle = FontStyles.Bold;
+            var headingLE = heading.gameObject.AddComponent<LayoutElement>();
+            headingLE.flexibleWidth = 1; headingLE.preferredHeight = 32;
+
+            if (highRisk)
+            {
+                var badgeGo = new GameObject("RiskBadge", typeof(RectTransform), typeof(Image));
+                badgeGo.transform.SetParent(headerGo.transform, false);
+                var badgeImg = badgeGo.GetComponent<Image>();
+                badgeImg.sprite = VRUIStyle.RoundedRect; badgeImg.type = Image.Type.Sliced;
+                badgeImg.raycastTarget = false; badgeImg.color = new Color(accent.r, accent.g, accent.b, 0.2f);
+                var badgeLE = badgeGo.AddComponent<LayoutElement>();
+                badgeLE.preferredWidth = 58; badgeLE.preferredHeight = 28;
+                var badgeText = CreateText("RiskBadgeText", badgeGo.transform, "高危", 15f,
+                    TextAlignmentOptions.Center, accent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                badgeText.fontStyle = FontStyles.Bold;
+            }
+
+            // ② 标签行
+            Color metaColor = highRisk ? accent : VRUIStyle.SecondaryText;
+            string meta = experiment.category + "  ·  " + experiment.difficulty + "  ·  " + experiment.estimatedMinutes + "分钟";
+            var metaText = CreateText("CardMetaLine", contentGo.transform, meta, 15f,
+                TextAlignmentOptions.MidlineLeft, metaColor, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            metaText.gameObject.AddComponent<LayoutElement>().preferredHeight = 24;
+
+            // ③ 分隔线
+            var divGo = new GameObject("Divider", typeof(RectTransform), typeof(Image));
+            divGo.transform.SetParent(contentGo.transform, false);
+            var divImg = divGo.GetComponent<Image>();
+            divImg.sprite = null; divImg.type = Image.Type.Simple;
+            divImg.raycastTarget = false; divImg.color = new Color(1f, 1f, 1f, 0.13f);
+            divGo.AddComponent<LayoutElement>().preferredHeight = 1;
+
+            // ④ 描述（占满剩余高度）
+            var desc = CreateText("CardDesc", contentGo.transform, experiment.description, 15f,
+                TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            desc.enableWordWrapping = true;
+            desc.overflowMode = TextOverflowModes.Ellipsis;
+            var descLE = desc.gameObject.AddComponent<LayoutElement>();
+            descLE.flexibleHeight = 1; descLE.preferredHeight = 90;
+
+            var trigger = go.AddComponent<EventTrigger>();
+            var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            enter.callback.AddListener(e => rect.localScale = new Vector3(1.04f, 1.04f, 1f));
+            var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+            exit.callback.AddListener(e => rect.localScale = Vector3.one);
+            trigger.triggers.Add(enter);
+            trigger.triggers.Add(exit);
+
+            return rect;
+        }
+
+        private static bool IsHighRisk(ExperimentDefinition experiment)
+        {
+            if (experiment == null) return false;
+            string d = experiment.difficulty ?? "";
+            string c = experiment.category ?? "";
+            return d.Contains("高危") || c.Contains("有毒") || c.Contains("活泼金属");
+        }
+
+        private static Color GetExperimentAccent(ExperimentDefinition experiment)
+        {
+            if (experiment != null)
+            {
+                Color tc = experiment.themeColor;
+                if (tc != Color.white && tc.maxColorComponent > 0.01f && (tc.r + tc.g + tc.b) > 0.05f)
+                {
+                    return tc;
+                }
+                if (IsHighRisk(experiment)) return VRUIStyle.DangerBright;
+                if ((experiment.difficulty ?? "").Contains("简单")) return VRUIStyle.Success;
+            }
+            return VRUIStyle.Accent;
+        }
+
+        /// <summary>卡片依次淡入的入场动画。</summary>
+        private IEnumerator PlayCardEntrance(List<CanvasGroup> groups, List<RectTransform> rects)
+        {
+            for (int i = 0; i < groups.Count; i++)
+            {
+                groups[i].alpha = 0f;
+                rects[i].localScale = Vector3.one * 0.94f;
+            }
+            for (int i = 0; i < groups.Count; i++)
+            {
+                StartCoroutine(AnimateOneCard(groups[i], rects[i]));
+                yield return new WaitForSecondsRealtime(0.05f);
+            }
+        }
+
+        private IEnumerator AnimateOneCard(CanvasGroup cg, RectTransform rect)
+        {
+            float duration = 0.26f;
+            float t = 0f;
+            Vector3 startScale = Vector3.one * 0.94f;
+            while (t < duration)
+            {
+                t += Time.unscaledDeltaTime;
+                float k = Mathf.Clamp01(t / duration);
+                float ease = 1f - Mathf.Pow(1f - k, 3f);
+                cg.alpha = ease;
+                rect.localScale = Vector3.Lerp(startScale, Vector3.one, ease);
+                yield return null;
+            }
+            cg.alpha = 1f;
+            rect.localScale = Vector3.one;
         }
 
         private RectTransform BuildSinglePanel(RectTransform root)
@@ -536,8 +742,7 @@ namespace ChemistryLab.UI
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -404f), new Vector2(-18f, 28f));
             _stepListRoot = CreateListRoot(panel, "StepList", new Vector2(16f, -436f), 350f, 180f);
 
-            _liquidStatusText = CreateText("LiquidStatus", panel, "\u6db2\u4f53\u72b6\u6001\uff1a\u5c1a\u672a\u8bfb\u53d6", 15, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -630f), new Vector2(-18f, 22f));
+            _liquidStatusText = null;
 
             // ⑥ 底部操作排：提示 / 开始 / 重置 / 确认检查 / 自动演示
             BuildActionPanel(panel);
@@ -1088,7 +1293,8 @@ namespace ChemistryLab.UI
             Vector3 cameraPosition = focus + forward.normalized * 2.8f + Vector3.up * 1.25f;
             _desktopCamera.transform.SetPositionAndRotation(cameraPosition,
                 Quaternion.LookRotation(focus + Vector3.up * 0.12f - cameraPosition, Vector3.up));
-            FindObjectOfType<DesktopMouseLabController>()?.SetCameraMotionLocked(true);
+            // 吸附到站点只设置初始观察角度，随后恢复自由观察。
+            FindObjectOfType<DesktopMouseLabController>()?.SetCameraMotionLocked(false);
         }
 
         private void SelectExperiment(int index)
@@ -1139,8 +1345,19 @@ namespace ChemistryLab.UI
 
         private void OnHintClicked()
         {
-            if (_flow == null || !_flow.IsExperimentActive) return;
+            if (_flow == null || !_flow.IsExperimentActive)
+            {
+                SetStatus("请先开始实验");
+                return;
+            }
+
+            int previousHintLevel = _flow.GetCurrentStepData()?.hintLevel ?? 0;
             _flow.RequestHint();
+            int currentHintLevel = _flow.GetCurrentStepData()?.hintLevel ?? previousHintLevel;
+            if (currentHintLevel > previousHintLevel)
+                SetStatus("已显示当前步骤提示");
+            else
+                SetStatus("当前步骤已显示全部提示");
             RefreshAll();
         }
 
@@ -1271,6 +1488,19 @@ namespace ChemistryLab.UI
             rect.anchorMax = anchorMax;
             rect.offsetMin = offsetMin;
             rect.offsetMax = offsetMax;
+        }
+
+        /// <summary>强制 RectTransform 相对父级铺满全屏（抵消任何运行时对锚点/尺寸的篡改）。</summary>
+        private static void ForceFullScreen(RectTransform rect)
+        {
+            if (rect == null) return;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            rect.localScale = Vector3.one;
+            rect.localRotation = Quaternion.identity;
         }
 
         private static RectTransform CreatePanel(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax, Color color)

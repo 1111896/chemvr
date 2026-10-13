@@ -15,6 +15,7 @@ namespace ChemistryLab.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoInstall()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<ShowcaseRuntimeRepair>() != null) return;
             var go = new GameObject("ChemVR Showcase Runtime Repair");
             DontDestroyOnLoad(go);

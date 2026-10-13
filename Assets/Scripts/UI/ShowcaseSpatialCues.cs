@@ -53,6 +53,7 @@ namespace ChemistryLab.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoInstall()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (FindObjectOfType<ShowcaseSpatialCues>() != null) return;
             GameObject host = GameObject.Find("LabManager");
             if (host == null) host = new GameObject("LabManager");
@@ -61,6 +62,7 @@ namespace ChemistryLab.UI
 
         private void Start()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             CreateVisuals();
             ApplyMode(CueMode.Hidden);
         }

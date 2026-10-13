@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
 using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using ChemistryLab.Core;
 using ChemistryLab.Apparatus;
 
@@ -160,10 +161,10 @@ namespace ChemistryLab
                     steps = new ExperimentStepData[]
                     {
                         new() { stepIndex = 0, title = "检查实验器材", description = "确认所有器材齐全且完好", detailedGuide = "检查：烧杯2个、量筒、玻璃棒、浓硫酸瓶、蒸馏水瓶、温度计", safetyNote = "检查器材时注意玻璃边缘是否锋利", successCriteria = "所有器材确认齐全", requiredAction = "inspect", scoreWeight = 5f },
-                        new() { stepIndex = 1, title = "量取蒸馏水", description = "用量筒量取50mL蒸馏水倒入烧杯", detailedGuide = "视线与液面最低处齐平读数，缓慢倒入蒸馏水至50mL刻度线", requiredAction = "pour", requiredLiquidA = LiquidType.Water, expectedVolumeMl = 50f, volumeToleranceMl = 5f, scoreWeight = 10f },
+                        new() { stepIndex = 1, title = "量取蒸馏水", description = "用量筒量取50mL蒸馏水倒入烧杯", detailedGuide = "视线与液面最低处齐平读数，缓慢倒入蒸馏水至50mL刻度线", requiredAction = "pour", requiredLiquidA = LiquidType.Water, requiredLiquidB = LiquidType.None, expectedVolumeMl = 50f, volumeToleranceMl = 5f, scoreWeight = 10f },
                         new() { stepIndex = 2, title = "稀释浓硫酸", description = "将浓硫酸沿烧杯壁缓慢倒入水中", detailedGuide = "关键步骤：必须将浓硫酸沿玻璃棒缓慢倒入水中，边倒边搅拌。切勿水入酸！", safetyNote = "安全须知：必须酸入水！切勿水入酸！否则会导致酸液飞溅！", successCriteria = "正确操作酸入水", requiredAction = "pour", requiredLiquidA = LiquidType.ConcentratedSulfuricAcid, requiredLiquidB = LiquidType.Water, isDangerous = true, dangerType = "acid_splash", scoreWeight = 20f },
-                        new() { stepIndex = 3, title = "搅拌散热", description = "用玻璃棒轻轻搅拌使热量均匀散开", detailedGuide = "沿同一方向缓慢搅拌，帮助热量散开", requiredAction = "stir", scoreWeight = 10f },
-                        new() { stepIndex = 4, title = "加入氢氧化钠", description = "向稀硫酸中逐滴加入氢氧化钠溶液", detailedGuide = "逐滴加入NaOH溶液，观察温度变化和反应现象", requiredAction = "pour", requiredLiquidA = LiquidType.SodiumHydroxide, scoreWeight = 20f },
+                        new() { stepIndex = 3, title = "搅拌散热", description = "用玻璃棒轻轻搅拌使热量均匀散开", detailedGuide = "沿同一方向缓慢搅拌，帮助热量散开", requiredAction = "stir", requiredLiquidB = LiquidType.DiluteSulfuricAcid, scoreWeight = 10f },
+                        new() { stepIndex = 4, title = "加入氢氧化钠", description = "向稀硫酸中逐滴加入氢氧化钠溶液", detailedGuide = "逐滴加入NaOH溶液，观察温度变化和反应现象", requiredAction = "pour", requiredLiquidA = LiquidType.SodiumHydroxide, requiredLiquidB = LiquidType.DiluteSulfuricAcid, scoreWeight = 20f },
                         new() { stepIndex = 5, title = "记录实验结果", description = "记录温度变化、溶液颜色等实验数据", detailedGuide = "测量最终溶液温度和pH值，记录所有观察到的现象", requiredAction = "inspect", scoreWeight = 10f }
                     }
                 },
@@ -329,6 +330,7 @@ namespace ChemistryLab
 
         public void ShowSelectionPanel()
         {
+            Time.timeScale = 1f;
             IsExperimentActive = false;
             _selectionPageIndex = 0;
             ShowOnlyPage(selectionPanel);
@@ -491,8 +493,17 @@ namespace ChemistryLab
 
         public void SelectExperiment(ExperimentDefinition experiment)
         {
+            Time.timeScale = 1f;
             CurrentExperiment = experiment;
             ActiveSteps = new List<ExperimentStepData>(experiment.steps);
+            foreach (ExperimentStepData step in ActiveSteps)
+            {
+                if (step == null) continue;
+                step.status = StepStatus.NotStarted;
+                step.timeStarted = 0f;
+                step.timeCompleted = 0f;
+                step.hintLevel = 0;
+            }
             float totalWeight = 0f;
             foreach (var step in experiment.steps) totalWeight += step.scoreWeight;
             _activeTotalWeight = Mathf.Max(1f, totalWeight);
@@ -510,6 +521,7 @@ namespace ChemistryLab
             if (_apparatusManager == null) _apparatusManager = FindObjectOfType<ApparatusManager>();
 
             IsExperimentActive = true;
+            Debug.Log($"[ChemVR][VR] Experiment selected: id={experiment.id}, steps={ActiveSteps.Count}", this);
             _nextProgressHeartbeatTime = Time.unscaledTime + Mathf.Max(5f, progressHeartbeatSeconds);
             ShowOnlyPage(guidancePanel);
 
@@ -518,11 +530,6 @@ namespace ChemistryLab
             ShowCurrentStep();
             OnExperimentStarted?.Invoke(experiment.id);
 
-            // 自动完成第一步 inspect（检查器材）：VR中无明确交互触发，延迟1.5秒后自动判定
-            if (ActiveSteps.Count > 0 && ActiveSteps[0].requiredAction == "inspect")
-            {
-                StartCoroutine(AutoCompleteInspectStep());
-            }
         }
 
         public void SelectExperiment(int index)
@@ -531,18 +538,12 @@ namespace ChemistryLab
                 SelectExperiment(availableExperiments[index]);
         }
 
-        /// <summary>
-        /// 自动完成第一步 inspect（检查器材）：VR中无明确交互触发，
-        /// 延迟1.5秒后自动判定完成，避免学生卡在第一步。
-        /// </summary>
-        private System.Collections.IEnumerator AutoCompleteInspectStep()
+        public void CompleteInspectionStep()
         {
-            yield return new WaitForSeconds(1.5f);
-            if (!IsExperimentActive || CurrentStepIndex != 0) yield break;
-            var step = ActiveSteps[0];
+            if (!IsExperimentActive || CurrentStepIndex < 0 || CurrentStepIndex >= ActiveSteps.Count) return;
+            var step = ActiveSteps[CurrentStepIndex];
             if (step != null && step.requiredAction == "inspect" && step.status != StepStatus.Completed)
             {
-                Debug.Log("[ChemVR] 自动完成第一步：检查实验器材");
                 CompleteCurrentStep(100f);
             }
         }
@@ -562,6 +563,7 @@ namespace ChemistryLab
 
             ShowOnlyPage(guidancePanel);
             _apparatusManager?.ActiveController?.UnlockForStep(step);
+            EnableAuthoredInteractionSurface();
 
             if (stepNumberText != null) stepNumberText.text = $"步骤 {CurrentStepIndex + 1}/{ActiveSteps.Count}";
             if (stepTitleText != null) stepTitleText.text = step.title;
@@ -578,12 +580,29 @@ namespace ChemistryLab
             UpdateProgressUI();
             UploadProgress("IN_PROGRESS");
             OnStepStarted?.Invoke(CurrentStepIndex);
+            Debug.Log($"[ChemVR][VR] Step shown: {_flowSafeExperimentId()} index={CurrentStepIndex} action={step.requiredAction}", this);
 
             if (CurrentLearningMode != LearningMode.FullyAutonomous)
             {
                 if (_autoHintCoroutine != null) StopCoroutine(_autoHintCoroutine);
                 _autoHintCoroutine = StartCoroutine(AutoHintSequence(step));
             }
+        }
+
+        private static void EnableAuthoredInteractionSurface()
+        {
+            // Freeze mode forbids adding fallback components, but existing
+            // authored interactables must remain usable for the real lab flow.
+            foreach (XRGrabInteractable grab in FindObjectsOfType<XRGrabInteractable>(true))
+            {
+                if (grab != null && grab.gameObject.activeInHierarchy)
+                    grab.enabled = true;
+            }
+        }
+
+        private string _flowSafeExperimentId()
+        {
+            return CurrentExperiment != null ? CurrentExperiment.id : "none";
         }
 
         public void CompleteCurrentStep(float score)
@@ -644,6 +663,7 @@ namespace ChemistryLab
 
         private void CompleteExperiment()
         {
+            Time.timeScale = 1f;
             IsExperimentActive = false;
             _nextProgressHeartbeatTime = 0f;
             _apparatusManager?.ActiveController?.LockAllEquipment();
@@ -720,7 +740,17 @@ namespace ChemistryLab
 
         public void RequestHint()
         {
-            if (!IsExperimentActive || _currentStepHintLevel >= 3) return;
+            if (!IsExperimentActive)
+            {
+                ShowFloatingMessage("请先开始实验");
+                return;
+            }
+
+            if (_currentStepHintLevel >= 3)
+            {
+                ShowFloatingMessage("当前步骤已显示全部提示");
+                return;
+            }
 
             _currentStepHintLevel++;
             _hintsUsed++;
@@ -730,12 +760,17 @@ namespace ChemistryLab
 
             string hint = _currentStepHintLevel switch
             {
-                1 => $"提示1：请检查当前步骤的完成标准",
-                2 => $"提示2：参考详细指南中的操作说明",
-                3 => $"提示3：你可以尝试手动完成步骤（将扣部分分数）",
-                _ => ""
+                1 => $"提示：{(!string.IsNullOrWhiteSpace(step?.successCriteria) ? step.successCriteria : step?.description)}",
+                2 => $"操作方法：{(!string.IsNullOrWhiteSpace(step?.detailedGuide) ? step.detailedGuide : step?.description)}",
+                3 => !string.IsNullOrWhiteSpace(step?.safetyNote)
+                    ? $"安全注意：{step.safetyNote}"
+                    : "请核对操作对象、方向和完成标准，再继续操作。",
+                _ => string.Empty
             };
             ShowFloatingMessage(hint);
+
+            UI.VRWorldSpaceUI vrUi = ServiceLocator.Get<UI.VRWorldSpaceUI>();
+            vrUi?.ShowInfo("操作提示", hint, string.Empty);
         }
 
         private IEnumerator AutoHintSequence(ExperimentStepData step)
@@ -806,11 +841,14 @@ namespace ChemistryLab
 
         private void ShowFloatingMessage(string message)
         {
-            if (floatingIndicator == null) return;
-            floatingIndicator.SetActive(true);
-            if (indicatorText != null) indicatorText.text = message;
-            if (_pulseCoroutine != null) StopCoroutine(_pulseCoroutine);
-            _pulseCoroutine = StartCoroutine(PulseAndFade());
+            if (floatingIndicator != null)
+            {
+                floatingIndicator.SetActive(true);
+                if (indicatorText != null) indicatorText.text = message;
+                if (_pulseCoroutine != null) StopCoroutine(_pulseCoroutine);
+                _pulseCoroutine = StartCoroutine(PulseAndFade());
+            }
+
         }
 
         private IEnumerator PulseAndFade()
@@ -909,7 +947,7 @@ namespace ChemistryLab
                     if (!_progressBackendWarningLogged)
                     {
                         _progressBackendWarningLogged = true;
-                        Debug.LogWarning("进度后台不可用，已暂停上传并继续本地实验: " + www.error);
+                        Debug.Log("[ChemVR][Network] 进度后台暂不可用，已暂停上传并继续本地实验: " + www.error);
                     }
                 }
             }
@@ -952,7 +990,7 @@ namespace ChemistryLab
                 if (www.result != UnityEngine.Networking.UnityWebRequest.Result.Success && !_scoreBackendWarningLogged)
                 {
                     _scoreBackendWarningLogged = true;
-                    Debug.LogWarning("成绩后台不可用，结果已保留在本地: " + www.error);
+                    Debug.Log("[ChemVR][Network] 成绩后台暂不可用，结果已保留在本地: " + www.error);
                 }
             }
         }

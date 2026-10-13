@@ -25,6 +25,7 @@ namespace ChemistryLab.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoInstall()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<ChemVRUIAesthetics>() != null) return;
             var host = new GameObject("ChemVR UI Aesthetics");
             DontDestroyOnLoad(host);
@@ -43,6 +44,7 @@ namespace ChemistryLab.UI
 
         private void Start()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             var handMenu = FindObjectOfType<VRHandMenu>();
             if (handMenu == null) return;
 

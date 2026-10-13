@@ -22,22 +22,22 @@ namespace ChemistryLab.UI
         private static TMP_FontAsset _cachedFont;
         private static bool _fontChecked;
 
-        public static readonly Color PrimaryText = new Color(0.94f, 0.98f, 1f, 1f);
-        public static readonly Color SecondaryText = new Color(0.72f, 0.83f, 0.92f, 1f);
-        public static readonly Color MutedText = new Color(0.42f, 0.55f, 0.68f, 1f);
+        public static readonly Color PrimaryText = new Color(0.96f, 0.98f, 0.97f, 1f);
+        public static readonly Color SecondaryText = new Color(0.78f, 0.86f, 0.86f, 1f);
+        public static readonly Color MutedText = new Color(0.50f, 0.60f, 0.62f, 1f);
         public static readonly Color WarningText = new Color(1f, 0.70f, 0.24f, 1f);
         public static readonly Color DangerText = new Color(1f, 0.34f, 0.28f, 1f);
-        public static readonly Color Accent = new Color(0.06f, 0.68f, 0.86f, 1f);
-        public static readonly Color AccentBright = new Color(0.36f, 0.90f, 1f, 1f);
-        public static readonly Color AccentPressed = new Color(0.025f, 0.28f, 0.46f, 1f);
+        public static readonly Color Accent = new Color(0.08f, 0.62f, 0.68f, 1f);
+        public static readonly Color AccentBright = new Color(0.38f, 0.92f, 0.86f, 1f);
+        public static readonly Color AccentPressed = new Color(0.04f, 0.30f, 0.34f, 1f);
         public static readonly Color Success = new Color(0.28f, 0.88f, 0.62f, 1f);
         public static readonly Color Danger = new Color(0.76f, 0.12f, 0.10f, 1f);
         public static readonly Color DangerBright = new Color(1f, 0.26f, 0.20f, 1f);
         public static readonly Color Disabled = new Color(0.24f, 0.30f, 0.34f, 0.65f);
-        public static readonly Color GlassPanel = new Color(0.018f, 0.035f, 0.075f, 0.94f);
-        public static readonly Color GlassPanelRaised = new Color(0.035f, 0.075f, 0.14f, 0.97f);
-        public static readonly Color GlassPanelSoft = new Color(0.055f, 0.12f, 0.20f, 0.88f);
-        public static readonly Color Hairline = new Color(0.22f, 0.72f, 0.94f, 0.46f);
+        public static readonly Color GlassPanel = new Color(0.055f, 0.105f, 0.125f, 0.91f);
+        public static readonly Color GlassPanelRaised = new Color(0.08f, 0.16f, 0.18f, 0.96f);
+        public static readonly Color GlassPanelSoft = new Color(0.10f, 0.19f, 0.20f, 0.82f);
+        public static readonly Color Hairline = new Color(0.30f, 0.82f, 0.78f, 0.48f);
 
         public static Sprite RoundedRect
         {

@@ -47,7 +47,7 @@ if ($null -eq $addresses -or @($addresses).Count -eq 0) {
     Write-Host 'No usable IPv4 address found. Check your network adapter.' -ForegroundColor Yellow
 } else {
     foreach ($addr in $addresses) {
-        Write-Host "http://${addr}:$Port/api/vr/system/status"
+        Write-Host "http://${addr}:$Port/api/v1/vr/system/status"
     }
 }
 
@@ -75,7 +75,7 @@ if ($Start) {
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Seconds 1
             try {
-                $status = Invoke-RestMethod -Uri "$base/api/vr/system/status" -TimeoutSec 5
+                $status = Invoke-RestMethod -Uri "$base/api/v1/vr/system/status" -TimeoutSec 5
                 if ($null -ne $status) { $ready = $true; break }
             } catch {
             }
@@ -89,4 +89,4 @@ if ($Start) {
 }
 
 Write-Host ''
-Write-Host 'Next: set Unity AppConfig.serverUrl to one of the LAN URLs, then complete real-device acceptance.' -ForegroundColor Green
+Write-Host 'Next: set Unity AppConfig.androidServerUrl to a WLAN URL above. Keep serverUrl=http://localhost:8080 for PC; set androidAiServerUrl only when Python AI/TTS on 8090 is running.' -ForegroundColor Green

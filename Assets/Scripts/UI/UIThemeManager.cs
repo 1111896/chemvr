@@ -9,6 +9,7 @@ namespace ChemistryLab.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoCreate()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (Instance != null) return;
             GameObject manager = new GameObject("UIThemeManager");
             manager.AddComponent<UIThemeManager>();
@@ -27,6 +28,7 @@ namespace ChemistryLab.UI
 
         void Start()
         {
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             VRUIStyle.ApplyAll();
         }
     }
