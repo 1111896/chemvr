@@ -141,5 +141,9 @@ class ASREngine:
         with self._lock:
             self._sessions.pop(session_id, None)
 
+    def active_session_count(self) -> int:
+        with self._lock:
+            return len(self._sessions)
+
 
 asr = ASREngine()

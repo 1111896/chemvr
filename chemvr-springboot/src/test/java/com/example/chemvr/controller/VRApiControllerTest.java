@@ -11,6 +11,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -46,11 +48,23 @@ class VRApiControllerTest {
     @MockBean private DangerMonitorService monitorService;
     @MockBean private ExperimentLogService logService;
     @MockBean private SmartQAService smartQAService;
+    @MockBean private PythonAiClient pythonAiClient;
     @MockBean private ChemVRService chemVRService;
     @MockBean private StatisticsService statisticsService;
     @MockBean private VoskSpeechService voskSpeechService;
     @MockBean private OpenCVVisionService openCVVisionService;
     @MockBean private QALogService qaLogService;
+
+    @Test
+    void shouldServeAudioBytesInsteadOfWrappingThemInJson() throws Exception {
+        when(pythonAiClient.synthesizeSpeech("听课")).thenReturn(
+                ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/wav")).body(FIXTURE_WAV_16K_MONO));
+        mockMvc.perform(post("/vr/tts/speak").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"text\":\"听课\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("audio/wav"))
+                .andExpect(content().bytes(FIXTURE_WAV_16K_MONO));
+    }
 
     @Test
     void shouldReturnDangerRules() throws Exception {
@@ -101,6 +115,29 @@ class VRApiControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.experimentId").value("exp_acid_dilution"))
                 .andExpect(jsonPath("$.runId").value("vision-run-001"));
+    }
+
+    @Test
+    void shouldDeferVoiceQuestionsInBothSpeechTransportsWithoutCallingQa() throws Exception {
+        Map<String, Object> transcript = Map.of(
+                "status", "COMPLETED", "text", "气泡为什么往上走", "confidence", 0.9);
+        when(voskSpeechService.recognizeAudio(any(byte[].class), eq(16000), eq("speaker")))
+                .thenReturn(transcript);
+        when(voskSpeechService.endStreamingSession("deferred-voice")).thenReturn(transcript);
+
+        mockMvc.perform(multipart("/vr/speech/recognize")
+                    .file(new MockMultipartFile("audio", "voice.wav", "audio/wav", FIXTURE_WAV_16K_MONO))
+                    .param("studentId", "speaker")
+                    .param("deferAnswer", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answerDeferred").value(true))
+                .andExpect(jsonPath("$.answer").value(""));
+        mockMvc.perform(post("/vr/speech/stream/end").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"sessionId\":\"deferred-voice\",\"deferAnswer\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answerDeferred").value(true))
+                .andExpect(jsonPath("$.answer").value(""));
+        verifyNoInteractions(smartQAService, qaLogService);
     }
 
     @Test

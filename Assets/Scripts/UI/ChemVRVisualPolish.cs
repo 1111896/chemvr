@@ -20,6 +20,7 @@ namespace ChemistryLab.UI
         private static void Install()
         {
             if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
+            if (ChemistryLab.Core.ChemVRVisualQualityDirector.IsVisualAuthorityActive) return;
             if (_instance != null || FindObjectOfType<ChemVRVisualPolish>() != null) return;
             GameObject host = new GameObject("ChemVR Visual Polish");
             DontDestroyOnLoad(host);
@@ -30,15 +31,16 @@ namespace ChemistryLab.UI
         {
             if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             ApplyWorldGrade();
-            CreateHeroBackdrop();
-            CreateHeroLights();
-            CreateGridFloor();
             CreateAmbientParticles();
-            if (GameObject.Find("ChemVR Hero Backdrop Accent") != null)
-            {
-                _accentRenderer = GameObject.Find("ChemVR Hero Backdrop Accent").GetComponent<Renderer>();
-                if (_accentRenderer != null) _accentMaterial = _accentRenderer.sharedMaterial;
-            }
+        }
+
+        private static bool HasCaptureArgument()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], "-chemvr-capture", System.StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
         }
 
         private void Update()
@@ -56,24 +58,23 @@ namespace ChemistryLab.UI
         private static void ApplyWorldGrade()
         {
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.08f, 0.13f, 0.17f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.18f, 0.23f, 0.25f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.035f, 0.05f, 0.06f, 1f);
-            RenderSettings.reflectionIntensity = 0.72f;
+            RenderSettings.ambientSkyColor = new Color(0.52f, 0.58f, 0.62f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.34f, 0.38f, 0.39f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.13f, 0.15f, 0.15f, 1f);
+            RenderSettings.reflectionIntensity = 1f;
 
             Camera camera = Camera.main;
             if (camera != null && !XRSettings.isDeviceActive)
             {
-                camera.fieldOfView = 48f;
-                camera.backgroundColor = new Color(0.025f, 0.045f, 0.06f, 1f);
+                camera.backgroundColor = new Color(0.78f, 0.82f, 0.84f, 1f);
             }
 
             Light[] lights = FindObjectsOfType<Light>(true);
             foreach (Light light in lights)
             {
                 if (light == null) continue;
-                if (light.type == LightType.Directional) light.intensity = Mathf.Min(light.intensity, 0.72f);
-                else if (light.type == LightType.Area) light.intensity = Mathf.Min(light.intensity, 1.1f);
+                if (light.type == LightType.Directional) light.intensity = Mathf.Max(light.intensity, 0.45f);
+                else if (light.type == LightType.Area) light.intensity = Mathf.Max(light.intensity, 250f);
             }
         }
 
@@ -131,7 +132,7 @@ namespace ChemistryLab.UI
 
             Renderer renderer = grid.GetComponent<Renderer>();
             if (renderer == null) return;
-            Shader shader = Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
+            Shader shader = Shader.Find("Standard") ?? Shader.Find("Unlit/Color");
             if (shader == null) return;
 
             Material material = new Material(shader);
@@ -194,7 +195,7 @@ namespace ChemistryLab.UI
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
             main.playOnAwake = false;
-            main.startColor = new Color(0.4f, 0.9f, 1f, 0.35f);
+            main.startColor = new Color(0.92f, 0.96f, 1f, 0.12f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.035f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.07f);
             main.maxParticles = 90;
@@ -213,7 +214,7 @@ namespace ChemistryLab.UI
             colorOverLifetime.enabled = true;
             Gradient gradient = new Gradient();
             gradient.SetKeys(
-                new[] { new GradientColorKey(new Color(0.4f, 0.9f, 1f, 1f), 0f), new GradientColorKey(new Color(0.2f, 0.6f, 0.9f, 1f), 1f) },
+                new[] { new GradientColorKey(new Color(0.92f, 0.96f, 1f, 1f), 0f), new GradientColorKey(new Color(0.7f, 0.78f, 0.82f, 1f), 1f) },
                 new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.35f, 0.5f), new GradientAlphaKey(0f, 1f) });
             colorOverLifetime.color = gradient;
 
@@ -239,7 +240,7 @@ namespace ChemistryLab.UI
         {
             Renderer renderer = target.GetComponent<Renderer>();
             if (renderer == null) return;
-            Shader shader = Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
+            Shader shader = Shader.Find("Standard") ?? Shader.Find("Unlit/Color");
             if (shader == null) return;
             Material material = new Material(shader);
             material.color = color;

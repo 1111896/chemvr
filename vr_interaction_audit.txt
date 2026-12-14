@@ -1,0 +1,16 @@
+EventSystems: 1
+  EventSystem active=True
+    XRUIInputModule enabled=False
+    InputSystemUIInputModule enabled=True
+Runtime mode: Desktop (XR display active=False)
+Enabled input modules: 1
+InputActionManagers: 1
+  XR Origin (VR) active=True actionAssets=1
+XR interaction managers: 1
+World-space canvases: 1
+  VR_LabUI active=True scale=(0.00, 0.00, 0.00) camera=Main Camera xrRaycaster=False desktopRaycaster=True groups=none
+XR ray interactors: 3
+  Left Controller enabled=True hand=Left ui=True manager=XR Interaction Manager select=XRI Left Interaction/Select [<XRController>{LeftHand}/{GripButton}, <MetaAimHand>{LeftHand}/indexPressed, <HandInteraction>{LeftHand}/graspFirm, <HandInteraction>{LeftHand}/pinchTouched, <HoloLensHand>{LeftHand}/squeezePressed, <KHRSimpleController>{LeftHand}/select] activate=XRI Left Interaction/Activate [<XRController>{LeftHand}/{TriggerButton}] uiPress=XRI Left Interaction/UI Press [<XRController>{LeftHand}/{TriggerButton}, <MetaAimHand>{LeftHand}/indexPressed, <HandInteraction>{LeftHand}/pointerActivated, <HoloLensHand>{LeftHand}/selectPressed, <KHRSimpleController>{LeftHand}/select]
+  Right Controller enabled=True hand=Right ui=True manager=XR Interaction Manager select=XRI Right Interaction/Select [<XRController>{RightHand}/{GripButton}, <MetaAimHand>{RightHand}/indexPressed, <HandInteraction>{RightHand}/graspFirm, <HandInteraction>{RightHand}/pinchTouched, <HoloLensHand>{RightHand}/squeezePressed, <KHRSimpleController>{RightHand}/select] activate=XRI Right Interaction/Activate [<XRController>{RightHand}/{TriggerButton}] uiPress=XRI Right Interaction/UI Press [<XRController>{RightHand}/{TriggerButton}, <MetaAimHand>{RightHand}/indexPressed, <HandInteraction>{RightHand}/pointerActivated, <HoloLensHand>{RightHand}/selectPressed, <KHRSimpleController>{RightHand}/select]
+  Teleport Ray Interactor enabled=True hand=Left ui=False manager=XR Interaction Manager select=XRI Left Locomotion/Teleport Mode [<XRController>{LeftHand}/{Primary2DAxis}] activate=missing uiPress=missing
+Hand menu: active=True visible=True canvas=missing parentedToHud=True runtimeDetachExpected=True buttons=3 mainPanel=True

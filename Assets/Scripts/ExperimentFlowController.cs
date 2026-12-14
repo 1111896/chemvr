@@ -380,6 +380,9 @@ namespace ChemistryLab
                 UnityEngine.UI.Button cardButton = btn.GetComponent<UnityEngine.UI.Button>();
                 if (cardButton != null)
                 {
+                    UnityEngine.UI.Image cardGraphic = cardButton.targetGraphic as UnityEngine.UI.Image;
+                    if (cardGraphic == null) cardGraphic = cardButton.GetComponent<UnityEngine.UI.Image>();
+                    if (cardGraphic != null) cardGraphic.color = Color.white;
                     UnityEngine.UI.ColorBlock colors = cardButton.colors;
                     Color cardAccent = exp.themeColor == default ? ChemistryLab.UI.VRUIStyle.Accent : exp.themeColor;
                     colors.normalColor = ChemistryLab.UI.VRUIStyle.GlassPanelSoft;
@@ -430,16 +433,13 @@ namespace ChemistryLab
             GameObject next = CreatePageButton("PageNextButton", new Vector2(110f, -10f), "下一页");
             next.GetComponent<Button>().onClick.AddListener(() => GoToPage(1));
 
-            GameObject indicatorObject = new GameObject("PageIndicator", typeof(RectTransform), typeof(TextMeshProUGUI));
-            indicatorObject.transform.SetParent(selectionPanel.transform, false);
-            RectTransform indicatorRect = indicatorObject.GetComponent<RectTransform>();
+            TMP_Text indicator = ChemistryLab.UI.VRUIStyle.CreateLabel(selectionPanel.transform, "PageIndicator",
+                string.Empty, new Vector2(140f, 30f), new Vector2(0f, -10f), 13f);
+            RectTransform indicatorRect = indicator != null ? indicator.rectTransform : null;
+            if (indicatorRect == null) return;
             indicatorRect.anchorMin = new Vector2(0.5f, 0f);
             indicatorRect.anchorMax = new Vector2(0.5f, 0f);
             indicatorRect.anchoredPosition = new Vector2(0f, -10f);
-            indicatorRect.sizeDelta = new Vector2(140f, 30f);
-            TextMeshProUGUI indicator = indicatorObject.GetComponent<TextMeshProUGUI>();
-            indicator.font = ChemistryLab.UI.VRUIStyle.GetValidFontAsset();
-            indicator.fontSize = 13f;
             indicator.alignment = TextAlignmentOptions.Center;
             indicator.color = new Color(1f, 1f, 1f, 0.85f);
             indicator.raycastTarget = false;
@@ -447,47 +447,14 @@ namespace ChemistryLab
 
         private GameObject CreatePageButton(string name, Vector2 anchoredPosition, string labelText)
         {
-            GameObject buttonObject = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(Outline));
-            buttonObject.transform.SetParent(selectionPanel.transform, false);
-            RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
+            Button button = ChemistryLab.UI.VRUIStyle.CreateButton(selectionPanel.transform, name, labelText,
+                ChemistryLab.UI.ButtonStyle.Secondary, new Vector2(120f, 36f), anchoredPosition);
+            if (button == null) return null;
+            GameObject buttonObject = button.gameObject;
+            RectTransform buttonRect = button.GetComponent<RectTransform>();
             buttonRect.anchorMin = new Vector2(0.5f, 0f);
             buttonRect.anchorMax = new Vector2(0.5f, 0f);
             buttonRect.anchoredPosition = anchoredPosition;
-            buttonRect.sizeDelta = new Vector2(120f, 36f);
-
-            Image image = buttonObject.GetComponent<Image>();
-            image.sprite = ChemistryLab.UI.VRUIStyle.RoundedRect;
-            image.type = Image.Type.Sliced;
-            image.color = ChemistryLab.UI.VRUIStyle.Accent;
-
-            Outline outline = buttonObject.GetComponent<Outline>();
-            outline.effectColor = ChemistryLab.UI.VRUIStyle.AccentBright;
-            outline.effectDistance = new Vector2(1f, -1f);
-
-            Button button = buttonObject.GetComponent<Button>();
-            button.targetGraphic = image;
-            ColorBlock colors = button.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(0.82f, 1f, 1f, 1f);
-            colors.pressedColor = new Color(0.48f, 0.82f, 0.86f, 1f);
-            colors.selectedColor = colors.highlightedColor;
-            button.colors = colors;
-
-            GameObject labelObject = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-            labelObject.transform.SetParent(buttonObject.transform, false);
-            RectTransform labelRect = labelObject.GetComponent<RectTransform>();
-            labelRect.anchorMin = Vector2.zero;
-            labelRect.anchorMax = Vector2.one;
-            labelRect.offsetMin = Vector2.zero;
-            labelRect.offsetMax = Vector2.zero;
-
-            TextMeshProUGUI label = labelObject.GetComponent<TextMeshProUGUI>();
-            label.font = ChemistryLab.UI.VRUIStyle.GetValidFontAsset();
-            label.text = labelText;
-            label.fontSize = 14f;
-            label.alignment = TextAlignmentOptions.Center;
-            label.color = Color.white;
-            label.raycastTarget = false;
             return buttonObject;
         }
 
@@ -849,6 +816,9 @@ namespace ChemistryLab
                 _pulseCoroutine = StartCoroutine(PulseAndFade());
             }
 
+            // 桌面 HUD 是所有实验的统一反馈出口；不能只给酸稀释场景，
+            // 否则其余实验的错误、评分和安全提示仍会只出现在 Console。
+            FindObjectOfType<UI.DesktopDemoController>()?.ShowExternalMessage(message);
         }
 
         private IEnumerator PulseAndFade()

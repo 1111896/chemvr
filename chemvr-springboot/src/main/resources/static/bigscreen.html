@@ -96,6 +96,9 @@
   .status-pill .dot { width: 9px; height: 9px; border-radius: 50%; background: #64748b; }
   .status-pill.live .dot { background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 1.6s infinite; }
   .status-pill.down .dot { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .status-pill.demo { color: var(--amber); border-color: rgba(251,191,36,.45); background: rgba(120,76,8,.16); }
+  .status-pill.demo .dot { background: var(--amber); box-shadow: 0 0 10px var(--amber); animation: pulse 1.6s infinite; }
+  .demo-badge { display: inline-flex; align-items: center; margin-left: 12px; padding: 4px 10px; border: 1px solid rgba(251,191,36,.55); border-radius: 999px; color: #fcd34d; background: rgba(120,76,8,.20); font-size: 12px; letter-spacing: 1px; vertical-align: middle; }
   .btn-full {
     width: 42px; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: rgba(13,27,48,0.6);
     color: #93c5fd; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
@@ -235,7 +238,7 @@
       </div>
       <div>
         <h1>ChemVR 智慧化学实验室</h1>
-        <div class="tagline">数 字 驾 驶 舱 · REAL-TIME MONITORING</div>
+        <div class="tagline">数 字 驾 驶 舱 · REAL-TIME MONITORING<span id="demo-badge" class="demo-badge" hidden>演示数据 · 本机快照</span></div>
       </div>
     </div>
     <div class="right">
@@ -351,6 +354,7 @@
   }
 
   /* ---------- 状态 ---------- */
+  const DEMO_MODE = new URLSearchParams(location.search).get('demo') === '1';
   const state = { data: null, pollInFlight: false, source: null, lastCounts: {}, lastTimelineKey: '' };
   let trendChart = null, operationChart = null;
   let prevDangerLevel = 0;
@@ -358,11 +362,14 @@
   function setConn(ok, text) {
     const pill = document.getElementById('conn-pill');
     const label = document.getElementById('conn-text');
-    pill.className = 'status-pill ' + (ok ? 'live' : 'down');
+    const demo = !ok && String(text || '').includes('演示数据');
+    pill.className = 'status-pill ' + (ok ? 'live' : (demo ? 'demo' : 'down'));
     label.textContent = text || (ok ? '后台实时连接' : '后台连接断开');
     const fs = document.getElementById('footer-status');
-    fs.textContent = ok ? '● 实时链路正常' : '○ 离线演示快照 · 等待后端恢复';
-    fs.className = ok ? 'live-tag' : 'live-tag off';
+    fs.textContent = ok ? '● 实时链路正常' : (demo ? '◆ 演示数据 · 本机快照' : '○ 离线演示快照 · 等待后端恢复');
+    fs.className = ok || demo ? 'live-tag' : 'live-tag off';
+    const badge = document.getElementById('demo-badge');
+    if (badge) badge.hidden = !demo;
   }
 
   /* ---------- 离线快照（演示兜底） ---------- */
@@ -397,6 +404,8 @@
         experimentName: '沉淀反应实验（离线演示）',
         vr: { currentStep: 2, totalSteps: 3, progress: 66, score: 78, status: 'IN_PROGRESS', focusedObject: 'CopperSulfateBeaker', operation: 'pour', reaction: '沉淀反应', equation: 'CuSO4+2NaOH→Cu(OH)2↓+Na2SO4', chartProfile: 'precipitate', temperature: 25.8, ph: 8.6, gasFlow: 0, precipitateAmount: 0.62, reactionProgress: 0.64 },
         ai: { eventType: 'SAFE_MONITORING', dangerLevel: 0, dangerType: '', decision: 'NONE', message: '本地演示快照' },
+        device: { mode: 'DESKTOP MIRROR', route: 'OPENXR / 6DOF' },
+        captureProbe: { status: 'READY', frames: 5, total: 5, errors: 0 },
         web: { lastRefresh: now, offline: true },
         timeline: [
           { source: 'VR', eventType: 'VR_PROGRESS', title: '步骤 2 · 滴加氢氧化钠', detail: '单步骤聚焦 CopperSulfateBeaker', timestamp: now },
@@ -409,6 +418,10 @@
 
   /* ---------- 数据获取 ---------- */
   async function fetchRealtime() {
+    if (DEMO_MODE) {
+      setConn(false, '演示数据 · 本机快照');
+      return offlineSnapshot();
+    }
     try {
       const r = await fetch('/api/v1/teacher/realtime');
       if (!r.ok) { setConn(false, '后台未响应 (' + r.status + ')'); return offlineSnapshot(); }
@@ -558,6 +571,8 @@
     const int = data.integration || {};
     const vr = int.vr || {};
     const ai = int.ai || {};
+    const device = int.device || data.device || {};
+    const captureProbe = int.captureProbe || data.captureProbe || {};
     const live = int.status === 'LIVE';
     const completed = int.status === 'COMPLETED';
     const dangerLevel = Number(ai.dangerLevel || 0);
@@ -627,6 +642,10 @@
           '<div class="m"><div class="k">VR 状态</div><div class="v">' + esc(vr.status || (active ? 'IN_PROGRESS' : 'WAITING')) + '</div></div>' +
           '<div class="m"><div class="k">成绩上报</div><div class="v">' + (vr.scoreSubmitted ? '已提交' : '未提交') + '</div></div>' +
           '<div class="m"><div class="k">最后同步</div><div class="v" style="font-size:14px;">' + fmtShortTime(vr.updatedAt || data.serverTime) + '</div></div>' +
+          '<div class="m"><div class="k">设备链路</div><div class="v" style="font-size:13px;">' + esc(device.mode || 'NOT REPORTED') + '</div></div>' +
+          '<div class="m"><div class="k">捕获探针</div><div class="v" style="font-size:13px;">' +
+            esc(captureProbe.status || 'NOT REPORTED') + (captureProbe.total ? ' · ' + esc(captureProbe.frames || 0) + '/' + esc(captureProbe.total) : '') +
+          '</div></div>' +
         '</div>' +
         '<div class="decision-row"><span>学生决策</span><b>' + esc(decision) + '</b></div>' +
       '</div>';
@@ -736,8 +755,13 @@
   });
 
   /* ---------- 启动 ---------- */
-  connectWebSocket();
-  poll();
+  if (DEMO_MODE) {
+    setConn(false, '演示数据 · 本机快照');
+    poll();
+  } else {
+    connectWebSocket();
+    poll();
+  }
   /* 保底轮询：推送链路（WS/SSE）全部失效时仍能 12s 内自愈，正常时仅作冗余 */
   setInterval(poll, 12000);
 })();

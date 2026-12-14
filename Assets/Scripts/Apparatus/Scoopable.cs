@@ -23,6 +23,43 @@ namespace ChemistryLab.Apparatus
         private SphereCollider _tipCollider;
         private bool _spoonSelected;
 
+        public void BeginDesktopGrab()
+        {
+            _spoonSelected = true;
+        }
+
+        public void EndDesktopGrab()
+        {
+            _spoonSelected = false;
+        }
+
+        /// <summary>
+        /// Completes the solid-transfer interaction from the desktop HUD when
+        /// the learner is demonstrating a station without a VR controller.
+        /// The same source/sink data and flow check are used as the physical
+        /// trigger path; this is not a score-only shortcut.
+        /// </summary>
+        public bool TryDesktopTransfer()
+        {
+            SolidSource source = FindObjectOfType<SolidSource>();
+            SolidSink sink = FindObjectOfType<SolidSink>();
+            if (source == null || sink == null || source.amount <= 0f ||
+                source.substance == SolidSubstance.None)
+                return false;
+
+            float take = Mathf.Min(maxScoop, source.amount);
+            source.amount -= take;
+            powderAmount = take;
+            scoopedSubstance = source.substance;
+            sink.AddSolid(scoopedSubstance, powderAmount);
+
+            Debug.Log($"[ChemVR][药勺] 桌面演示转移 {powderAmount:F1}g {scoopedSubstance}");
+            ServiceLocator.Get<ExperimentFlowController>()?.CheckAction("scoop", null, null);
+            powderAmount = 0f;
+            scoopedSubstance = SolidSubstance.None;
+            return true;
+        }
+
         void Awake()
         {
             _tipCollider = GetComponent<SphereCollider>();

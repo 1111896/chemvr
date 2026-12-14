@@ -472,7 +472,6 @@ namespace ChemistryLab.Interaction
             if (renderer == null) return;
 
             Shader shader = Shader.Find("Standard");
-            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Diffuse");
             if (shader == null) return;
 
@@ -500,7 +499,7 @@ namespace ChemistryLab.Interaction
             Texture2D normal = Resources.Load<Texture2D>("ChemVRAssets/LabBench/LongWhiteTiles/long_white_tiles_nor_gl_1k");
             Texture2D rough = Resources.Load<Texture2D>("ChemVRAssets/LabBench/LongWhiteTiles/long_white_tiles_rough_1k");
             if (diffuse == null) return;
-            Shader shader = Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Lit");
+            Shader shader = Shader.Find("Standard");
             if (shader == null) return;
             foreach (Renderer renderer in table.GetComponentsInChildren<Renderer>(true))
             {

@@ -17,6 +17,7 @@ class SmartQAServiceTest {
         QAResponse resp = service.answer(req);
         assertNotNull(resp);
         assertTrue(resp.isAccurate());
+        assertEquals("java-knowledge-base", resp.getEngine());
     }
 
     @Test
@@ -37,6 +38,15 @@ class SmartQAServiceTest {
         QAResponse resp = service.answer(req);
         assertNotNull(resp);
         assertFalse(resp.isAccurate());
+        assertEquals("fallback", resp.getEngine());
+    }
+
+    @Test
+    void shouldReportPythonAndModelAvailabilityInsteadOfAssumingLlm() {
+        var status = service.getEngineStatus();
+        assertFalse((Boolean) status.get("serviceAvailable"));
+        assertFalse((Boolean) status.get("llmEnabled"));
+        assertEquals("java-knowledge-base", status.get("engine"));
     }
 
     @Test

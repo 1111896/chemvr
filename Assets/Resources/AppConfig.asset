@@ -13,10 +13,10 @@ MonoBehaviour:
   m_Name: AppConfig
   m_EditorClassIdentifier: 
   serverUrl: http://localhost:8080
-  androidServerUrl: http://172.24.44.108:8080
+  androidServerUrl: http://172.24.214.29:8080
   apiPrefix: /api/v1/vr
   aiServerUrl: http://localhost:8090
-  androidAiServerUrl: http://172.24.44.108:8090
+  androidAiServerUrl: http://172.24.214.29:8090
   studentId: 2024001
   experimentId: exp_acid_dilution
   defaultLearningMode: 0
@@ -25,6 +25,7 @@ MonoBehaviour:
   hintDelay: 15
   detailedHintDelay: 30
   webRequestTimeout: 5
+  qaRequestTimeoutSeconds: 60
   enableLocalVoiceRecognition: 1
   enableBackendVoiceRecognition: 1
   enableOpenCVBackend: 1

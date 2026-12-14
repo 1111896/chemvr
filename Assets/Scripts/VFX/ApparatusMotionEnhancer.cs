@@ -94,13 +94,13 @@ namespace ChemistryLab.VFX
 
             // 1) 先加 Renderer 并配好材质
             var renderer = dustGo.AddComponent<ParticleSystemRenderer>();
-            var dustShader = Shader.Find("Particles/Standard Unlit");
-            if (dustShader == null) dustShader = Shader.Find("Legacy Shaders/Particles/Alpha Blended Premultiply");
-            var dustMat = new Material(dustShader);
-            if (dustMat.HasProperty("_Blend")) dustMat.SetFloat("_Blend", 2f);
-            if (dustMat.HasProperty("_Mode")) dustMat.SetFloat("_Mode", 2f);
-            dustMat.renderQueue = 3000;
-            renderer.material = dustMat;
+            var dustMat = ChemistryLab.Core.ChemVRMaterialFactory.CreateUnlit(
+                "ChemVR Ambient Dust", new Color(0.70f, 0.85f, 1f, 0.30f));
+            if (dustMat != null)
+            {
+                dustMat.renderQueue = 3000;
+                renderer.material = dustMat;
+            }
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
             renderer.sortingFudge = -1f;
 

@@ -19,6 +19,8 @@
 
     <properties>
         <java.version>17</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.encoding>UTF-8</maven.compiler.encoding>
         <!-- 显式声明编译/运行级别，避免受 JAVA_HOME 版本干扰 -->
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
@@ -172,6 +174,10 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
                     <mainClass>com.example.chemvr.ChemVRApplication</mainClass>
+                    <!-- Keep Maven's thin jar intact and attach a separately
+                         named executable artifact. This avoids replacing a
+                         running demo jar during an in-place package build. -->
+                    <classifier>exec</classifier>
                 </configuration>
             </plugin>
         </plugins>

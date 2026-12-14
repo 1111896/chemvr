@@ -218,6 +218,7 @@ namespace ChemistryLab.Interaction
                 _pendingDangerSourceType = _container.type;
                 _pendingDangerVolume = poured;
                 _pendingDangerColor = _container.liquidColor;
+                _pendingDangerEvent = null;
 
                 var reaction = ChemicalReaction.GetReactionResult(target.type, _container.type);
                 string equation = reaction != null ? reaction.equation : "";
@@ -238,9 +239,22 @@ namespace ChemistryLab.Interaction
                 }
                 else
                 {
+                    DangerWarningEvent previousEvent = _dangerController.GetCurrentDangerEvent();
                     _dangerController.TriggerDangerWarning(DangerLevel.Critical, message,
                         target.transform.position, equation, dangerType);
-                    _pendingDangerEvent = _dangerController.GetCurrentDangerEvent();
+                    DangerWarningEvent warningEvent = _dangerController.GetCurrentDangerEvent();
+                    if (warningEvent != null && warningEvent != previousEvent &&
+                        _dangerController.IsAwaitingConfirmation())
+                    {
+                        _pendingDangerEvent = warningEvent;
+                    }
+                    else
+                    {
+                        // A busy or unavailable warning UI did not accept this
+                        // pour. Never attach it to another operation's event.
+                        _pendingDangerTarget = null;
+                        _requiresUprightReset = true;
+                    }
                 }
                 StopPouring();
                 return;
@@ -446,15 +460,7 @@ namespace ChemistryLab.Interaction
             LiquidType targetInitialType = target != null ? target.type : LiquidType.None;
             Color pouredColor = _container.liquidColor;
             float removed = _container.RemoveLiquid(poured);
-            // 体积守恒：目标可接收量 + 溢出量 == 源实际减少量
-            var (added, overflow) = MeasurementJudge.SplitTransfer(target.volume, target.maxVolume, removed);
-            target.AddLiquid(pouredType, added, pouredColor, _dangerPourApproved);
-            if (overflow > 0.001f)
-            {
-                LiquidSpill.Spill(target.transform.position, pouredColor, overflow, transform);
-                ServiceLocator.Get<ExperimentMonitor>()?.RecordOperation("spill", "容器溢出，药品洒落", -2f, false,
-                    LiquidContainer.GetLiquidName(pouredType), volume: overflow);
-            }
+            ReceiveTransferredLiquid(target, pouredType, pouredColor, removed, _dangerPourApproved);
 
             ExperimentFlowController flow = ServiceLocator.Get<ExperimentFlowController>();
             ExperimentStepData currentStep = flow != null ? flow.GetCurrentStepData() : null;
@@ -479,16 +485,32 @@ namespace ChemistryLab.Interaction
             }
         }
 
+        private void ReceiveTransferredLiquid(LiquidContainer target, LiquidType pouredType,
+            Color pouredColor, float removed, bool dangerApproved)
+        {
+            // Both normal pours and the confirmed cached frame account for
+            // all removed volume as received liquid or an explicit spill.
+            var (added, overflow) = MeasurementJudge.SplitTransfer(target.volume, target.maxVolume, removed);
+            if (added > 0f) target.AddLiquid(pouredType, added, pouredColor, dangerApproved);
+            if (overflow > 0.001f)
+            {
+                LiquidSpill.Spill(target.transform.position, pouredColor, overflow, transform);
+                ServiceLocator.Get<ExperimentMonitor>()?.RecordOperation("spill", "容器溢出，药品洒落", -2f, false,
+                    LiquidContainer.GetLiquidName(pouredType), volume: overflow);
+            }
+        }
+
         private void HandleDangerProceeded(DangerWarningEvent dangerEvent)
         {
-            if (_pendingDangerTarget == null || dangerEvent != _pendingDangerEvent) return;
+            if (dangerEvent == null || _pendingDangerTarget == null || dangerEvent != _pendingDangerEvent) return;
 
+            LiquidContainer target = _pendingDangerTarget;
+            _pendingDangerTarget = null;
+            _pendingDangerEvent = null;
             _dangerPourApproved = true;
             _dangerBlocked = false;
             float removed = _container.RemoveLiquid(_pendingDangerVolume);
-            _pendingDangerTarget.AddLiquid(_pendingDangerSourceType, removed, _pendingDangerColor, true);
-            _pendingDangerTarget = null;
-            _pendingDangerEvent = null;
+            ReceiveTransferredLiquid(target, _pendingDangerSourceType, _pendingDangerColor, removed, true);
         }
 
         private void HandleDangerCancelled(DangerWarningEvent dangerEvent)

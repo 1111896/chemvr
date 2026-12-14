@@ -65,26 +65,15 @@ namespace ChemistryLab.VFX
 
         private void HandleDangerWarning(DangerWarningEvent dangerEvent)
         {
-            // 危险操作 → 屏幕红色警告+震动
+            if (dangerEvent == null) return;
+
+            // The safety controller owns the in-world warning, sound and haptic.
+            // A danger burst here happened before the learner's confirmation,
+            // falsely showing a consequence while the operation was still blocked.
             AdvancedReactionVFX.DangerWarning(1.5f);
             AdvancedReactionVFX.Shake(0.3f, 0.04f);
 
-            // 根据危险类型触发不同颜色的反应爆发
-            Color dangerColor = dangerEvent.level switch
-            {
-                DangerLevel.Critical => new Color(1f, 0.2f, 0.1f), // 红色
-                DangerLevel.Warning => new Color(1f, 0.6f, 0.1f), // 橙色
-                DangerLevel.Hint => new Color(1f, 0.9f, 0.3f), // 黄色提示
-                _ => new Color(0.5f, 0.8f, 1f) // 蓝色
-            };
-
-            AdvancedReactionVFX.ReactionBurst(
-                dangerEvent.dangerPosition != Vector3.zero ? dangerEvent.dangerPosition : Vector3.zero,
-                dangerColor,
-                1.2f
-            );
-
-            Debug.Log($"[ChemVR][VFX] 危险警告: {dangerEvent.message}，触发红色警告特效");
+            Debug.Log($"[ChemVR][VFX] 危险警告: {dangerEvent.message}");
         }
 
         void OnDestroy()

@@ -107,9 +107,9 @@ namespace ChemistryLab.EditorTools
             // 4. 包名
             string appId = PlayerSettings.GetApplicationIdentifier(BuildTargetGroup.Android);
             list.Add(new CheckResult(
-                "Android 包名已设置",
-                !string.IsNullOrWhiteSpace(appId) && appId != "{}",
-                "菜单【① 修复】，或手动填写 Package Name（应为 com.chemvr.lab）"));
+                "Android 包名为 " + ChemVRAndroidBuilder.BundleId,
+                string.Equals(appId, ChemVRAndroidBuilder.BundleId, System.StringComparison.Ordinal),
+                "菜单【① 修复】，或手动填写 Package Name（应为 " + ChemVRAndroidBuilder.BundleId + "）"));
 
             // 5. OpenXR Android 设置资产存在
             OpenXRSettings settings = OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);

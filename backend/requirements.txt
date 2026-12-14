@@ -7,3 +7,6 @@ vosk==0.3.45
 edge-tts>=6.1.0
 pyttsx3>=2.90
 prometheus-fastapi-instrumentator>=6.1
+qdrant-client>=1.12
+pypdf>=5.0
+fastembed>=0.9,<1.0

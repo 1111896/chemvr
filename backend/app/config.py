@@ -6,6 +6,8 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+# Keep personal provider credentials out of the tracked project defaults.
+load_dotenv(BASE_DIR / ".env.local", override=True)
 
 
 def _get(key: str, default: str = "") -> str:
@@ -59,8 +61,8 @@ def _safe_model_root() -> Path:
 SAFE_MODELS_DIR = _safe_model_root()
 # 为空时自动在模型目录下寻找 vosk-model-* 目录
 VOSK_MODEL_PATH = _get("VOSK_MODEL_PATH", "")
-# 模型缺失时是否自动下载中文小模型（约 42MB）
-AUTO_DOWNLOAD_MODEL = _get("AUTO_DOWNLOAD_MODEL", "true").lower() == "true"
+# 模型缺失时默认不自动下载，答辩环境保持启动确定性；需要时显式打开。
+AUTO_DOWNLOAD_MODEL = _get("AUTO_DOWNLOAD_MODEL", "false").lower() == "true"
 VOSK_SMALL_CN_URL = "https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip"
 
 # ASR 引擎：vosk（离线，默认） | none（仅返回空，走客户端本地识别）
@@ -76,7 +78,32 @@ LLM_API_KEY = _get("LLM_API_KEY", "")
 LLM_BASE_URL = _get("LLM_BASE_URL", "https://api.deepseek.com").rstrip("/")
 LLM_MODEL = _get("LLM_MODEL", "deepseek-chat")
 LLM_TIMEOUT = float(_get("LLM_TIMEOUT", "20"))
+LLM_MAX_TOKENS = int(_get("LLM_MAX_TOKENS", "220"))
 LLM_ENABLED = bool(LLM_API_KEY)
+
+# ---- RAG / Qdrant ----
+QDRANT_URL = _get("QDRANT_URL", "")
+QDRANT_API_KEY = _get("QDRANT_API_KEY", "")
+RAG_COLLECTION = _get("RAG_COLLECTION", "chemvr_knowledge")
+RAG_TOP_K = int(_get("RAG_TOP_K", "5"))
+EMBEDDING_MODEL = _get("EMBEDDING_MODEL", "text-embedding-3-small")
+EMBEDDING_DIMENSION = int(_get("EMBEDDING_DIMENSION", "1536"))
+EMBEDDING_BASE_URL = _get("EMBEDDING_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+EMBEDDING_API_KEY = _get("EMBEDDING_API_KEY", "")
+EMBEDDING_PROVIDER = _get(
+    "EMBEDDING_PROVIDER", "api" if EMBEDDING_API_KEY else "local"
+).lower()
+LOCAL_EMBEDDING_MODEL = _get("LOCAL_EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5")
+LOCAL_EMBEDDING_DIMENSION = int(_get("LOCAL_EMBEDDING_DIMENSION", "512"))
+LOCAL_EMBEDDING_CACHE_DIR = Path(_get(
+    "LOCAL_EMBEDDING_CACHE_DIR", str(MODELS_DIR / "fastembed")))
+EMBEDDING_CONFIGURED = (
+    EMBEDDING_PROVIDER == "local"
+    or (EMBEDDING_PROVIDER == "api" and bool(EMBEDDING_API_KEY))
+)
+RAG_ENABLED = bool(QDRANT_URL and LLM_API_KEY and EMBEDDING_CONFIGURED)
+RAG_DOCUMENTS_DIR = Path(_get(
+    "RAG_DOCUMENTS_DIR", str(BASE_DIR.parent / "deploy" / "mentor-knowledge")))
 
 # 是否让大模型参与危险操作判定（否则只用本地规则引擎）
 LLM_DANGER_JUDGE = _get("LLM_DANGER_JUDGE", "true").lower() == "true"

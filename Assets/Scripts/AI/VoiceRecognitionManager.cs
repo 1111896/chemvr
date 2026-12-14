@@ -21,6 +21,16 @@ using UnityEngine.Android;
 
 namespace ChemistryLab.AI
 {
+    public enum VoiceInteractionState
+    {
+        Idle,
+        Recording,
+        Recognizing,
+        Answering,
+        Speaking,
+        Failed
+    }
+
     public enum VoiceCommandType
     {
         None,
@@ -57,22 +67,37 @@ namespace ChemistryLab.AI
             else Destroy(gameObject);
 
             AppConfig config = AppConfig.Load();
-            enableLocalRecognition = false;
+            enableLocalRecognition = config.enableLocalVoiceRecognition;
             backendEndpoint = config.SpeechRecognizeUrl;
             voskEndpoint = config.SpeechRecognizeUrl;
+            pythonVoskEndpoint = $"{config.EffectiveAiServerUrl}/api/vr/speech/recognize";
             voskStreamStartEndpoint = config.SpeechStreamUrl + "/start";
             voskStreamChunkEndpoint = config.SpeechStreamUrl + "/chunk";
             voskStreamEndEndpoint = config.SpeechStreamUrl + "/end";
         }
 
         [Header("Voice Recognition Settings")]
-        // Backend Vosk is the deterministic primary path. Windows Dictation
-        // remains available only for explicit legacy scenes that opt into it.
-        public bool enableLocalRecognition = false;
+        // Backend Vosk is the deterministic primary path. On Windows,
+        // DictationRecognizer is an automatic fallback when Vosk is down.
+        public bool enableLocalRecognition = true;
         public bool enableBackendRecognition = true;
+        [Tooltip("Java Vosk不可用时，尝试本机Python Vosk服务。")]
+        public bool enablePythonRecognitionFallback = true;
+        [Tooltip("启用后才使用每200ms一次的Vosk流式识别；默认关闭，答辩使用整句识别。")]
+        public bool enableStreamingRecognition = false;
+        [Obsolete("Use enableStreamingRecognition. Kept for scene compatibility.")]
         public bool enableVoskBackend = true;
+        [Tooltip("按住按钮录音，松开后提交整段音频。")]
+        public bool pressAndHoldMode = true;
+        public bool checkBackendOnStart = true;
+        public float backendHealthTimeout = 2f;
+        [Tooltip("Java Vosk单次请求超时；超时后立即切换Python Vosk，避免答辩现场卡住。")]
+        [Min(1f)] public float voskRequestTimeout = 4f;
+        [Tooltip("Java Vosk失败后的短暂熔断时间。")]
+        [Min(0f)] public float voskFailureCooldown = 15f;
         public string backendEndpoint = "http://localhost:8080/api/v1/vr/speech/recognize";
         public string voskEndpoint = "http://localhost:8080/api/v1/vr/speech/recognize";
+        public string pythonVoskEndpoint = "http://localhost:8090/api/vr/speech/recognize";
         public string voskStreamStartEndpoint = "http://localhost:8080/api/v1/vr/speech/stream/start";
         public string voskStreamChunkEndpoint = "http://localhost:8080/api/v1/vr/speech/stream/chunk";
         public string voskStreamEndEndpoint = "http://localhost:8080/api/v1/vr/speech/stream/end";
@@ -132,6 +157,17 @@ namespace ChemistryLab.AI
         private string recordingExperimentId = "";
         private string recordingRunId = "";
         private AIQuestionAnswering _qa;
+        private bool holdActive;
+        private bool backendReady;
+        private float voskUnavailableUntil;
+        private bool localDictationActive;
+        private string localDictationText = "";
+        private float localDictationConfidence;
+        private Coroutine localDictationTimeoutCoroutine;
+
+        public VoiceInteractionState State { get; private set; } = VoiceInteractionState.Idle;
+        public bool BackendReady => backendReady;
+        public event Action<VoiceInteractionState> OnStateChanged;
 
         // Keep every backend speech request inside the same experiment run as
         // the operation/progress/score telemetry sent by ExperimentFlowController.
@@ -162,20 +198,98 @@ namespace ChemistryLab.AI
         public event Action OnRecordingStarted;
         public event Action OnRecordingStopped;
 
+        private void SetState(VoiceInteractionState state, string message)
+        {
+            State = state;
+            if (statusDisplay != null && !string.IsNullOrWhiteSpace(message))
+                statusDisplay.text = message;
+            OnStateChanged?.Invoke(state);
+        }
+
+        public void NotifyVoiceSpeaking()
+        {
+            SetState(VoiceInteractionState.Speaking, "正在播报...");
+        }
+
+        public void NotifyVoicePlaybackEnded()
+        {
+            if (State == VoiceInteractionState.Speaking)
+                SetState(VoiceInteractionState.Idle, "");
+        }
+
+        private IEnumerator CheckBackendHealth()
+        {
+            BackendConnectionProbe probe = BackendConnectionProbe.EnsureExists();
+            yield return probe.ProbeOnce();
+            backendReady = probe.IsBackendAvailable;
+
+            if (backendReady)
+            {
+                string statusUrl = AppConfig.Load()?.SpeechStatusUrl;
+                if (!string.IsNullOrWhiteSpace(statusUrl))
+                {
+                    using (UnityWebRequest request = UnityWebRequest.Get(statusUrl))
+                    {
+                        request.timeout = Mathf.Max(1, Mathf.CeilToInt(backendHealthTimeout));
+                        yield return request.SendWebRequest();
+
+                        if (request.result == UnityWebRequest.Result.Success)
+                        {
+                            try
+                            {
+                                SpeechStatusResponse response = JsonUtility.FromJson<SpeechStatusResponse>(
+                                    ChemistryLab.Core.ChemVRApi.Unwrap(request.downloadHandler.text));
+                                if (response != null && !string.IsNullOrWhiteSpace(response.status))
+                                {
+                                    backendReady = "READY".Equals(response.status,
+                                        StringComparison.OrdinalIgnoreCase) || response.initialized;
+                                    if (!backendReady && statusDisplay != null)
+                                        statusDisplay.text = "语音模型未就绪，仍可使用文字输入";
+                                }
+                            }
+                            catch (Exception e)
+                            {
+                                Debug.LogWarning("解析语音后端状态失败，将按主机可达处理: " + e.Message);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!backendReady && !isRecording && !isProcessing && statusDisplay != null)
+            {
+#if UNITY_STANDALONE_WIN || UNITY_WSA
+                statusDisplay.text = dictationRecognizer != null
+                    ? "Vosk后端不可用，将使用本地语音识别"
+                    : "语音后端不可用，仍可使用文字输入";
+#else
+                statusDisplay.text = "语音后端不可用，仍可使用文字输入";
+#endif
+            }
+        }
+
         void Start()
         {
             InitializeLocalRecognizer();
             _qa = ServiceLocator.Get<AIQuestionAnswering>();
+            if (_qa != null) _qa.OnAnswerReceived += HandleMentorAnswer;
             OnRecordingStarted += HandleVoiceRecordingStarted;
             OnRecordingStopped += HandleVoiceRecordingStopped;
             OnVoiceRecognized += HandleVoiceRecognized;
+            SetState(VoiceInteractionState.Idle, "");
+            if (!DevicePermissionHelper.HasMicrophonePermission())
+                SetState(VoiceInteractionState.Failed, "未获得麦克风权限，按住说话时可授权");
+            if (checkBackendOnStart && enableBackendRecognition)
+                StartCoroutine(CheckBackendHealth());
         }
 
         private void HandleVoiceRecordingStarted()
         {
             if (_qa != null && _qa.microphoneIcon != null) _qa.microphoneIcon.SetActive(true);
-            if (_qa != null && _qa.statusText != null) _qa.statusText.text = "正在录音...";
-            _qa?.SetVoiceRecordingState(true, "正在录音...");
+            string message = localDictationActive ? "正在录音（本地识别）..." : "正在录音...";
+            if (_qa != null && _qa.statusText != null) _qa.statusText.text = message;
+            _qa?.SetVoiceRecordingState(true, message);
+            SetState(VoiceInteractionState.Recording, message);
             if (voicePanel != null && !voicePanel.activeSelf) voicePanel.SetActive(true);
         }
 
@@ -184,6 +298,7 @@ namespace ChemistryLab.AI
             if (_qa != null && _qa.microphoneIcon != null) _qa.microphoneIcon.SetActive(false);
             if (_qa != null && _qa.statusText != null) _qa.statusText.text = "正在识别...";
             _qa?.SetVoiceRecordingState(false, "正在识别...");
+            SetState(VoiceInteractionState.Recognizing, "正在识别...");
         }
 
         private void HandleVoiceRecognized(VoiceRecognitionResult result)
@@ -195,6 +310,12 @@ namespace ChemistryLab.AI
             _qa?.SetVoiceRecordingState(false, result.confidence < minimumQuestionConfidence
                 ? "识别置信度较低，请重新提问"
                 : "识别完成");
+        }
+
+        private void HandleMentorAnswer(string answer)
+        {
+            if (State == VoiceInteractionState.Answering && !string.IsNullOrWhiteSpace(answer))
+                SetState(VoiceInteractionState.Idle, "答疑完成");
         }
 
         private void InitializeLocalRecognizer()
@@ -228,9 +349,26 @@ namespace ChemistryLab.AI
             else StartRecording();
         }
 
+        public void BeginVoiceHold()
+        {
+            holdActive = true;
+            if (!isRecording && !isProcessing) StartRecording();
+        }
+
+        public void EndVoiceHold()
+        {
+            holdActive = false;
+            if (isRecording) StopRecording();
+        }
+
         public void StartRecording()
         {
             if (isRecording || isProcessing || microphonePermissionRequestPending) return;
+            // Keep legacy keyboard/QA buttons working while push-to-talk
+            // controls still use BeginVoiceHold/EndVoiceHold. The flag is
+            // cleared by StopRecording, so a later pointer release cannot
+            // leave an explicit recording session armed.
+            holdActive = true;
             microphonePermissionRequestPending = true;
             StartCoroutine(StartRecordingWithPermission());
         }
@@ -243,11 +381,27 @@ namespace ChemistryLab.AI
 
             if (!authorized)
             {
-                if (statusDisplay != null) statusDisplay.text = "未获得麦克风权限";
+                SetState(VoiceInteractionState.Failed, "未获得麦克风权限");
                 yield break;
             }
 
+            // A push-to-talk pointer can be released while the Android
+            // permission dialog is open. Do not start a stale recording after
+            // the user has already released the control.
+            if (pressAndHoldMode && !holdActive) yield break;
             BeginRecording();
+        }
+
+        private bool ShouldUseLocalDictation()
+        {
+#if UNITY_STANDALONE_WIN || UNITY_WSA
+            // Vosk remains primary once the backend is ready. Windows
+            // Dictation provides a real local fallback while it is not.
+            return enableLocalRecognition && dictationRecognizer != null &&
+                (!enableBackendRecognition || !backendReady);
+#else
+            return false;
+#endif
         }
 
         private void BeginRecording()
@@ -273,12 +427,31 @@ namespace ChemistryLab.AI
             recordingRunId = CurrentRunId();
 
             if (recordingIndicator != null) recordingIndicator.SetActive(true);
-            if (statusDisplay != null) statusDisplay.text = "🎤 正在录音...";
+            SetState(VoiceInteractionState.Recording, "正在录音...");
 
-            if (enableVoskBackend && enableBackendRecognition)
+            if (ShouldUseLocalDictation() && TryStartWindowsDictation())
+            {
+                localDictationActive = true;
+                localDictationText = "";
+                localDictationConfidence = 0.65f;
+                OnRecordingStarted?.Invoke();
+                return;
+            }
+
+            bool microphoneStarted = StartMicrophoneRecording();
+            if (!microphoneStarted)
+            {
+                isRecording = false;
+                streamEnding = false;
+                SetState(VoiceInteractionState.Failed, statusDisplay != null && !string.IsNullOrEmpty(statusDisplay.text)
+                    ? statusDisplay.text
+                    : "麦克风启动失败");
+                if (recordingIndicator != null) recordingIndicator.SetActive(false);
+                return;
+            }
+
+            if (enableStreamingRecognition && enableBackendRecognition)
                 StartCoroutine(StartVoskSessionAndRecord(recordingGeneration));
-            else
-                StartMicrophoneRecording();
 
             OnRecordingStarted?.Invoke();
         }
@@ -335,9 +508,38 @@ namespace ChemistryLab.AI
         {
             if (!isRecording || streamEnding) return;
 
+            if (localDictationActive)
+            {
+                isRecording = false;
+                isProcessing = true;
+                holdActive = false;
+                recordingGeneration++;
+                streamEnding = true;
+                SetState(VoiceInteractionState.Recognizing, "正在识别...");
+                if (recordingIndicator != null) recordingIndicator.SetActive(false);
+                OnRecordingStopped?.Invoke();
+#if UNITY_STANDALONE_WIN || UNITY_WSA
+                try
+                {
+                    dictationRecognizer?.Stop();
+                }
+                catch (Exception e)
+                {
+                    FinishLocalDictationFailure("本地语音识别停止失败: " + e.Message);
+                }
+                if (localDictationActive)
+                    localDictationTimeoutCoroutine = StartCoroutine(
+                        WaitForLocalDictationCompletion(recordingGeneration));
+#endif
+                return;
+            }
+
             isRecording = false;
+            holdActive = false;
             recordingGeneration++;
             streamEnding = true;
+
+            SetState(VoiceInteractionState.Recognizing, "正在识别...");
 
             if (voskSessionActive)
             {
@@ -350,7 +552,9 @@ namespace ChemistryLab.AI
             }
             else
             {
-                float[] samples = StopMicrophoneRecording();
+                float[] tail = StopMicrophoneRecording();
+                AppendCapturedAudio(tail);
+                float[] samples = capturedAudioSamples.ToArray();
                 if (samples.Length > 0 && enableBackendRecognition)
                     StartCoroutine(SendToVoskBackend(samples));
                 else if (samples.Length > 0)
@@ -360,12 +564,10 @@ namespace ChemistryLab.AI
             }
 
             if (recordingIndicator != null) recordingIndicator.SetActive(false);
-            if (statusDisplay != null) statusDisplay.text = "处理中...";
-
             OnRecordingStopped?.Invoke();
         }
 
-        private void StartMicrophoneRecording()
+        private bool StartMicrophoneRecording()
         {
             if (Microphone.devices.Length == 0)
             {
@@ -374,7 +576,7 @@ namespace ChemistryLab.AI
                 streamEnding = false;
                 if (recordingIndicator != null) recordingIndicator.SetActive(false);
                 if (statusDisplay != null) statusDisplay.text = "未检测到麦克风设备";
-                return;
+                return false;
             }
 
             recordingClip = Microphone.Start(null, true, Mathf.CeilToInt(recordingMaxLength) + 1, sampleRate);
@@ -384,13 +586,14 @@ namespace ChemistryLab.AI
                 streamEnding = false;
                 if (recordingIndicator != null) recordingIndicator.SetActive(false);
                 if (statusDisplay != null) statusDisplay.text = "麦克风启动失败";
-                return;
+                return false;
             }
 
             microphoneChannels = Mathf.Max(1, recordingClip.channels);
             microphoneSampleRate = Mathf.Max(1, recordingClip.frequency);
             microphoneLastPosition = Mathf.Max(0, Microphone.GetPosition(null));
             lastSignalTime = Time.unscaledTime;
+            return true;
         }
 
         private float[] StopMicrophoneRecording()
@@ -449,7 +652,7 @@ namespace ChemistryLab.AI
         {
             isProcessing = false;
             streamEnding = false;
-            if (statusDisplay != null) statusDisplay.text = "未检测到语音，请重试";
+            SetState(VoiceInteractionState.Failed, "未检测到语音，请重试");
             if (recordingIndicator != null) recordingIndicator.SetActive(false);
         }
 
@@ -465,18 +668,14 @@ namespace ChemistryLab.AI
                 _ => 0.5f
             };
 
-            accumulatedText = text;
-
-            VoiceRecognitionResult result = new VoiceRecognitionResult
-            {
-                text = text,
-                confidence = confValue,
-                commandType = ParseVoiceCommand(text),
-                timestamp = DateTime.Now,
-                isFinal = true
-            };
-
-            ProcessRecognitionResult(result);
+            if (!localDictationActive || string.IsNullOrWhiteSpace(text)) return;
+            localDictationText = string.IsNullOrWhiteSpace(localDictationText)
+                ? text.Trim()
+                : localDictationText + text.Trim();
+            localDictationConfidence = Mathf.Max(localDictationConfidence, confValue);
+            accumulatedText = localDictationText;
+            if (recognizedTextDisplay != null)
+                recognizedTextDisplay.text = localDictationText;
         }
 
         private void OnDictationComplete(DictationCompletionCause cause)
@@ -486,18 +685,78 @@ namespace ChemistryLab.AI
                 Debug.LogWarning("语音识别完成原因: " + cause);
             }
 
-            if (isRecording)
+            if (!localDictationActive) return;
+
+            bool notifyStopped = isRecording;
+            isRecording = false;
+            isProcessing = true;
+            localDictationActive = false;
+            if (localDictationTimeoutCoroutine != null)
             {
-                StopRecording();
+                StopCoroutine(localDictationTimeoutCoroutine);
+                localDictationTimeoutCoroutine = null;
             }
+            streamEnding = true;
+            if (notifyStopped)
+            {
+                SetState(VoiceInteractionState.Recognizing, "正在识别...");
+                if (recordingIndicator != null) recordingIndicator.SetActive(false);
+                OnRecordingStopped?.Invoke();
+            }
+
+            string text = (localDictationText ?? "").Trim();
+            float confidence = Mathf.Clamp(localDictationConfidence, 0.1f, 0.99f);
+            localDictationText = "";
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                FinishLocalDictationFailure("未识别到语音内容，请再试一次");
+                return;
+            }
+
+            accumulatedText = text;
+            VoiceRecognitionResult result = new VoiceRecognitionResult
+            {
+                text = text,
+                confidence = confidence,
+                commandType = ParseVoiceCommand(text),
+                timestamp = DateTime.Now,
+                isFinal = true
+            };
+            isProcessing = false;
+            streamEnding = false;
+            ProcessRecognitionResult(result);
         }
 
         private void OnDictationError(string error, int hresult)
         {
+            if (!localDictationActive) return;
             Debug.LogError("语音识别错误: " + error + " (HRESULT: " + hresult + ")");
+            FinishLocalDictationFailure("本地语音识别失败，请重试");
+        }
+
+        private void FinishLocalDictationFailure(string message)
+        {
+            localDictationActive = false;
+            if (localDictationTimeoutCoroutine != null)
+            {
+                StopCoroutine(localDictationTimeoutCoroutine);
+                localDictationTimeoutCoroutine = null;
+            }
             isRecording = false;
+            isProcessing = false;
+            streamEnding = false;
+            localDictationText = "";
             if (recordingIndicator != null) recordingIndicator.SetActive(false);
-            if (statusDisplay != null) statusDisplay.text = "识别出错，请重试";
+            SetState(VoiceInteractionState.Failed, message);
+            ServiceLocator.Get<AIQuestionAnswering>()?.DisplayVoiceRetryPrompt(message);
+        }
+
+        private IEnumerator WaitForLocalDictationCompletion(int generation)
+        {
+            yield return new WaitForSecondsRealtime(2f);
+            localDictationTimeoutCoroutine = null;
+            if (localDictationActive && generation == recordingGeneration)
+                FinishLocalDictationFailure("本地语音识别超时，请改用文字输入");
         }
 #endif
 
@@ -534,7 +793,6 @@ namespace ChemistryLab.AI
                         {
                             voskSessionId = resp.sessionId;
                             voskSessionActive = true;
-                            StartMicrophoneRecording();
                             if (isRecording)
                                 voskStreamCoroutine = StartCoroutine(VoskStreamingLoop(generation));
                             else
@@ -542,20 +800,17 @@ namespace ChemistryLab.AI
                         }
                         else
                         {
-                            Debug.LogWarning("Vosk会话启动失败: " + www.downloadHandler.text);
-                            StartMicrophoneRecording();
+                            Debug.LogWarning("Vosk会话启动失败，将在停止时使用整句识别: " + www.downloadHandler.text);
                         }
                     }
                     catch (Exception e)
                     {
-                        Debug.LogWarning("解析Vosk响应失败: " + e.Message);
-                        StartMicrophoneRecording();
+                        Debug.LogWarning("解析Vosk响应失败，将在停止时使用整句识别: " + e.Message);
                     }
                 }
                 else
                 {
                     Debug.LogWarning("Vosk流式会话不可用，将在停止录音后使用整句识别: " + www.error);
-                    StartMicrophoneRecording();
                 }
             }
 
@@ -667,7 +922,7 @@ namespace ChemistryLab.AI
                 yield break;
             }
 
-            string jsonBody = $"{{\"sessionId\":\"{sessionId}\",\"studentId\":\"{RequestStudentId()}\",\"experimentId\":\"{RequestExperimentId()}\",\"runId\":\"{RequestRunId()}\"}}";
+            string jsonBody = $"{{\"sessionId\":\"{sessionId}\",\"studentId\":\"{RequestStudentId()}\",\"experimentId\":\"{RequestExperimentId()}\",\"runId\":\"{RequestRunId()}\",\"deferAnswer\":true}}";
             byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonBody);
             bool requestSucceeded;
             string responseBody = "";
@@ -718,9 +973,9 @@ namespace ChemistryLab.AI
                             isFinal = true
                         };
 
-                        ProcessRecognitionResult(result, resp.answer, resp.isQuestion);
+                        ProcessRecognitionResult(result, resp.answer, resp.isQuestion, false, resp.commandType, resp.answerDeferred);
                         if (resp.isDanger && !string.IsNullOrEmpty(resp.dangerWarning))
-                            ServiceLocator.Get<ExperimentMonitor>()?.TriggerDanger(resp.dangerWarning, Vector3.zero, true);
+                            TriggerVoiceDanger(resp.dangerWarning, resp.dangerLevel);
                         processed = true;
                     }
                 }
@@ -745,6 +1000,19 @@ namespace ChemistryLab.AI
 
         private IEnumerator SendToVoskBackend(float[] audioSamples)
         {
+            if (Time.unscaledTime < voskUnavailableUntil)
+            {
+                if (enablePythonRecognitionFallback)
+                {
+                    yield return SendToPythonVoskBackend(audioSamples);
+                }
+                else
+                {
+                    HandleRecognitionFailure("Java语音服务刚刚超时，请改用文字输入");
+                }
+                yield break;
+            }
+
             isProcessing = true;
             if (statusDisplay != null) statusDisplay.text = "Vosk识别中...";
 
@@ -753,6 +1021,7 @@ namespace ChemistryLab.AI
 
             WWWForm form = new WWWForm();
             form.AddBinaryData("audio", wavData, "recording.wav", "audio/wav");
+            form.AddField("deferAnswer", "true");
             form.AddField("sampleRate", sampleRate.ToString());
             form.AddField("studentId", RequestStudentId());
             form.AddField("experimentId", RequestExperimentId());
@@ -760,60 +1029,166 @@ namespace ChemistryLab.AI
 
             using (UnityWebRequest www = UnityWebRequest.Post(voskEndpoint, form))
             {
-                www.timeout = 10;
+                www.timeout = Mathf.Max(1, Mathf.CeilToInt(voskRequestTimeout));
                 yield return www.SendWebRequest();
 
-                isProcessing = false;
-
+                bool fallbackToPython = false;
+                string fallbackMessage = "语音后端不可用，请改用文字输入";
                 if (www.result == UnityWebRequest.Result.Success)
                 {
                     try
                     {
                         var response = JsonUtility.FromJson<VoskRecognizeResponse>(ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text));
-                        string text = response.text;
-                        float confidence = response.confidence;
-
-                        if (!string.IsNullOrEmpty(text))
+                        if (response == null || !"COMPLETED".Equals(response.status))
                         {
-                            UpdateAudioQuality(
-                                response.audioDurationMs, response.audioRms, response.audioPeak,
-                                response.speechDetected, response.audioQuality);
-                            VoiceRecognitionResult result = new VoiceRecognitionResult
-                            {
-                                text = text,
-                                confidence = confidence,
-                                commandType = ParseVoiceCommand(text),
-                                timestamp = DateTime.Now,
-                                isFinal = true
-                            };
-
-                            ProcessRecognitionResult(result, response.answer, response.isQuestion);
-
-                            if (response.isDanger && !string.IsNullOrEmpty(response.dangerWarning))
-                            {
-                                if (ServiceLocator.Get<ExperimentMonitor>() != null)
-                                {
-                                    ServiceLocator.Get<ExperimentMonitor>().TriggerDanger(response.dangerWarning, Vector3.zero, true);
-                                }
-                            }
+                            fallbackToPython = true;
+                            fallbackMessage = string.IsNullOrWhiteSpace(response?.message)
+                                ? "语音识别服务暂不可用，请改用文字输入"
+                                : response.message;
                         }
                         else
                         {
-                            CompleteWithoutSpeech();
+                            string text = response.text;
+                            float confidence = response.confidence;
+                            if (!string.IsNullOrEmpty(text))
+                            {
+                                UpdateAudioQuality(
+                                    response.audioDurationMs, response.audioRms, response.audioPeak,
+                                    response.speechDetected, response.audioQuality);
+                                VoiceRecognitionResult result = new VoiceRecognitionResult
+                                {
+                                    text = text,
+                                    confidence = confidence,
+                                    commandType = ParseBackendCommand(response.commandType, text),
+                                    timestamp = DateTime.Now,
+                                    isFinal = true
+                                };
+
+                                ProcessRecognitionResult(result, response.answer, response.isQuestion,
+                                    false, response.commandType, response.answerDeferred);
+
+                                if (response.isDanger && !string.IsNullOrEmpty(response.dangerWarning))
+                                    TriggerVoiceDanger(response.dangerWarning, response.dangerLevel);
+                                backendReady = true;
+                                voskUnavailableUntil = 0f;
+                            }
+                            else
+                            {
+                                CompleteWithoutSpeech();
+                            }
                         }
                     }
                     catch (Exception e)
                     {
                         Debug.LogError("解析Vosk识别结果失败: " + e.Message);
-                        ProcessLocalFallback(audioSamples);
+                        fallbackToPython = true;
+                        fallbackMessage = "语音识别响应解析失败，请改用文字输入";
                     }
                 }
                 else
                 {
-                    Debug.LogWarning("Vosk整句识别失败: " + www.error);
-                    ProcessLocalFallback(audioSamples);
+                    string error = string.IsNullOrWhiteSpace(www.error) ? "Request timeout" : www.error;
+                    Debug.LogWarning($"Vosk整句识别失败 ({voskEndpoint}): {error}");
+                    backendReady = false;
+                    voskUnavailableUntil = Time.unscaledTime + Mathf.Max(0f, voskFailureCooldown);
+                    fallbackMessage = error.IndexOf("timeout", StringComparison.OrdinalIgnoreCase) >= 0
+                        ? "Java语音服务响应超时，正在切换Python Vosk..."
+                        : "Java语音服务不可用，正在切换Python Vosk...";
+                    fallbackToPython = true;
                 }
 
+                isProcessing = false;
+                if (fallbackToPython)
+                {
+                    if (enablePythonRecognitionFallback)
+                        yield return SendToPythonVoskBackend(audioSamples);
+                    else
+                        HandleRecognitionFailure(fallbackMessage);
+                }
+                streamEnding = false;
+            }
+        }
+
+        private IEnumerator SendToPythonVoskBackend(float[] audioSamples)
+        {
+            if (string.IsNullOrWhiteSpace(pythonVoskEndpoint) ||
+                string.Equals(pythonVoskEndpoint, voskEndpoint, StringComparison.OrdinalIgnoreCase))
+            {
+                HandleRecognitionFailure("语音识别服务暂不可用，请改用文字输入");
+                yield break;
+            }
+
+            isProcessing = true;
+            if (statusDisplay != null) statusDisplay.text = "切换Python Vosk识别...";
+
+            byte[] pcmData = ConvertMicrophoneSamplesToPCM16(audioSamples);
+            byte[] wavData = CreateWavFile(pcmData, sampleRate, 1);
+            WWWForm form = new WWWForm();
+            form.AddBinaryData("audio", wavData, "recording.wav", "audio/wav");
+            form.AddField("deferAnswer", "true");
+            form.AddField("sampleRate", sampleRate.ToString());
+            form.AddField("studentId", RequestStudentId());
+            form.AddField("experimentId", RequestExperimentId());
+            form.AddField("runId", RequestRunId());
+
+            using (UnityWebRequest www = UnityWebRequest.Post(pythonVoskEndpoint, form))
+            {
+                www.timeout = 15;
+                yield return www.SendWebRequest();
+
+                if (www.result != UnityWebRequest.Result.Success)
+                {
+                    Debug.LogWarning("Python Vosk整句识别失败: " + www.error);
+                    backendReady = false;
+                    ProcessLocalFallback(audioSamples, "语音识别后端不可用，请改用文字输入");
+                    streamEnding = false;
+                    yield break;
+                }
+
+                try
+                {
+                    VoskRecognizeResponse response = JsonUtility.FromJson<VoskRecognizeResponse>(
+                        ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text));
+                    if (response == null || !"COMPLETED".Equals(response.status))
+                    {
+                        backendReady = false;
+                        HandleRecognitionFailure(string.IsNullOrWhiteSpace(response?.message)
+                            ? "语音识别模型未就绪，请改用文字输入"
+                            : response.message);
+                        yield break;
+                    }
+
+                    string text = response.text;
+                    if (string.IsNullOrWhiteSpace(text))
+                    {
+                        CompleteWithoutSpeech();
+                        yield break;
+                    }
+
+                    UpdateAudioQuality(
+                        response.audioDurationMs, response.audioRms, response.audioPeak,
+                        response.speechDetected, response.audioQuality);
+                    VoiceRecognitionResult result = new VoiceRecognitionResult
+                    {
+                        text = text,
+                        confidence = response.confidence,
+                        commandType = ParseBackendCommand(response.commandType, text),
+                        timestamp = DateTime.Now,
+                        isFinal = true
+                    };
+                    ProcessRecognitionResult(result, response.answer, response.isQuestion,
+                        false, response.commandType, response.answerDeferred);
+                    if (response.isDanger && !string.IsNullOrEmpty(response.dangerWarning))
+                        TriggerVoiceDanger(response.dangerWarning, response.dangerLevel);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError("解析Python Vosk识别结果失败: " + e.Message);
+                    backendReady = false;
+                    ProcessLocalFallback(audioSamples, "语音识别响应解析失败，请改用文字输入");
+                }
+
+                isProcessing = false;
                 streamEnding = false;
             }
         }
@@ -843,6 +1218,13 @@ namespace ChemistryLab.AI
         }
 
         [Serializable]
+        private class SpeechStatusResponse
+        {
+            public string status;
+            public bool initialized;
+        }
+
+        [Serializable]
         private class VoskStreamStartResponse
         {
             public string status;
@@ -869,17 +1251,20 @@ namespace ChemistryLab.AI
             public string dangerWarning;
             public int dangerLevel;
             public string answer;
+            public bool answerDeferred;
             public bool accurate;
             public int audioDurationMs;
             public float audioRms;
             public float audioPeak;
             public bool speechDetected;
             public string audioQuality;
+            public string message;
         }
 
         [Serializable]
         private class VoskRecognizeResponse
         {
+            public string status;
             public string text;
             public float confidence;
             public string language;
@@ -889,6 +1274,7 @@ namespace ChemistryLab.AI
             public string dangerWarning;
             public int dangerLevel;
             public string answer;
+            public bool answerDeferred;
             public bool accurate;
             public string engine;
             public int audioDurationMs;
@@ -896,6 +1282,7 @@ namespace ChemistryLab.AI
             public float audioPeak;
             public bool speechDetected;
             public string audioQuality;
+            public string message;
         }
 
         private IEnumerator SendToBackendForRecognition(float[] audioSamples)
@@ -903,10 +1290,11 @@ namespace ChemistryLab.AI
             isProcessing = true;
             if (statusDisplay != null) statusDisplay.text = "发送至AI识别...";
 
-            byte[] audioData = ConvertMicrophoneSamplesToPCM16(audioSamples);
+            byte[] audioData = CreateWavFile(ConvertMicrophoneSamplesToPCM16(audioSamples), sampleRate, 1);
 
             WWWForm form = new WWWForm();
             form.AddBinaryData("audio", audioData, "recording.wav", "audio/wav");
+            form.AddField("deferAnswer", "true");
             form.AddField("sampleRate", sampleRate.ToString());
             form.AddField("studentId", RequestStudentId());
             form.AddField("experimentId", RequestExperimentId());
@@ -925,28 +1313,38 @@ namespace ChemistryLab.AI
                     {
                         string responseJson = ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text);
                         var response = JsonUtility.FromJson<BackendVoiceResponse>(responseJson);
+                        if (response == null || !"COMPLETED".Equals(response.status))
+                        {
+                            HandleRecognitionFailure(string.IsNullOrWhiteSpace(response?.message)
+                                ? "语音识别服务暂不可用，请改用文字输入"
+                                : response.message);
+                            yield break;
+                        }
 
                         VoiceRecognitionResult result = new VoiceRecognitionResult
                         {
                             text = response.text,
                             confidence = response.confidence,
-                            commandType = ParseVoiceCommand(response.text),
+                            commandType = ParseBackendCommand(response.commandType, response.text),
                             timestamp = DateTime.Now,
                             isFinal = true
                         };
 
-                        ProcessRecognitionResult(result, response.answer, response.isQuestion);
+                        ProcessRecognitionResult(result, response.answer, response.isQuestion,
+                            false, response.commandType, response.answerDeferred);
+                        if (response.isDanger && !string.IsNullOrEmpty(response.dangerWarning))
+                            TriggerVoiceDanger(response.dangerWarning, response.dangerLevel);
                     }
                     catch (Exception e)
                     {
                         Debug.LogError("解析语音识别结果失败: " + e.Message);
-                        ProcessLocalFallback(audioSamples);
+                        ProcessLocalFallback(audioSamples, "语音识别响应解析失败，请改用文字输入");
                     }
                 }
                 else
                 {
                     Debug.LogWarning("后端语音识别失败: " + www.error);
-                    ProcessLocalFallback(audioSamples);
+                    ProcessLocalFallback(audioSamples, "语音后端不可用，请改用文字输入");
                 }
             }
         }
@@ -954,17 +1352,30 @@ namespace ChemistryLab.AI
         [Serializable]
         private class BackendVoiceResponse
         {
+            public string status;
             public string text;
             public float confidence;
             public string language;
+            public string commandType;
             public bool isQuestion;
             public string answer;
+            public bool answerDeferred;
             public bool isDanger;
             public string dangerWarning;
             public int dangerLevel;
+            public string message;
         }
 
-        private void ProcessLocalFallback(float[] samples)
+        private void HandleRecognitionFailure(string message)
+        {
+            isProcessing = false;
+            streamEnding = false;
+            SetState(VoiceInteractionState.Failed, message);
+            if (recordingIndicator != null) recordingIndicator.SetActive(false);
+            ServiceLocator.Get<AIQuestionAnswering>()?.DisplayVoiceRetryPrompt(message);
+        }
+
+        private void ProcessLocalFallback(float[] samples, string message = null)
         {
             isProcessing = false;
 
@@ -976,20 +1387,11 @@ namespace ChemistryLab.AI
 
             if (maxAmplitude < silenceThreshold)
             {
-                if (statusDisplay != null) statusDisplay.text = "未检测到语音，请重试";
+                SetState(VoiceInteractionState.Failed, "未检测到语音，请重试");
                 return;
             }
 
-            VoiceRecognitionResult result = new VoiceRecognitionResult
-            {
-                text = "[本地识别不可用，请使用文字输入]",
-                confidence = 0f,
-                commandType = VoiceCommandType.None,
-                timestamp = DateTime.Now,
-                isFinal = true
-            };
-
-            ProcessRecognitionResult(result, null, false, true);
+            HandleRecognitionFailure(message ?? "本地语音识别不可用，请使用文字输入");
         }
 
         private void UpdateAudioQuality(int durationMs, float rms, float peak,
@@ -1002,8 +1404,18 @@ namespace ChemistryLab.AI
             lastAudioQuality = string.IsNullOrWhiteSpace(quality) ? "UNKNOWN" : quality;
         }
 
-        private void ProcessRecognitionResult(VoiceRecognitionResult result, string backendAnswer = null, bool backendQuestion = false, bool suppressQuestionRoute = false)
+        private void ProcessRecognitionResult(VoiceRecognitionResult result, string backendAnswer = null,
+                                              bool backendQuestion = false, bool suppressQuestionRoute = false,
+                                              string backendCommandType = null, bool answerDeferred = false)
         {
+            // Prefer the backend's deterministic command classification when it
+            // is available, while retaining local keyword parsing for older
+            // responses that do not include commandType.
+            if (!string.IsNullOrWhiteSpace(backendCommandType))
+                result.commandType = ParseBackendCommand(backendCommandType, result.text);
+            if (answerDeferred && backendQuestion)
+                result.commandType = VoiceCommandType.AskQuestion;
+
             recognitionHistory.Add(result);
             if (recognitionHistory.Count > 50) recognitionHistory.RemoveAt(0);
 
@@ -1050,7 +1462,7 @@ namespace ChemistryLab.AI
                 // question. Present that answer locally instead of posting a
                 // second /api/vr/qa request. Fixed commands still execute
                 // locally and never depend on an AI answer.
-                if (result.commandType == VoiceCommandType.AskQuestion && backendQuestion)
+                if (result.commandType == VoiceCommandType.AskQuestion && backendQuestion && !answerDeferred)
                 {
                     if (!string.IsNullOrWhiteSpace(backendAnswer))
                         PresentBackendAnswer(backendAnswer);
@@ -1065,14 +1477,130 @@ namespace ChemistryLab.AI
             }
             else if (!suppressQuestionRoute && !string.IsNullOrEmpty(result.text) && result.text.Length > 1)
             {
-                ServiceLocator.Get<AIQuestionAnswering>()?.AskQuestion(result.text);
+                ServiceLocator.Get<AIQuestionAnswering>()?.AskVoiceQuestion(result.text);
             }
 
             StartCoroutine(ClearStatusAfterDelay(3f));
         }
 
+        private VoiceCommandType ParseBackendCommand(string commandType, string text)
+        {
+            if (!string.IsNullOrWhiteSpace(commandType))
+            {
+                string normalized = commandType.Trim().ToLowerInvariant()
+                    .Replace("-", "_")
+                    .Replace(" ", "_");
+
+                switch (normalized)
+                {
+                    case "confirm":
+                    case "confirm_danger":
+                    case "yes":
+                        if (IsDangerConfirmationActive()) return VoiceCommandType.ConfirmDanger;
+                        return ContainsQuestionCue(text) ? VoiceCommandType.AskQuestion : VoiceCommandType.ResumeExperiment;
+                    case "cancel":
+                    case "cancel_danger":
+                    case "no":
+                        return VoiceCommandType.CancelDanger;
+                    case "next":
+                    case "next_step":
+                    case "advance":
+                        return VoiceCommandType.NextStep;
+                    case "previous":
+                    case "previous_step":
+                    case "prev":
+                    case "prev_step":
+                    case "back":
+                        return VoiceCommandType.PreviousStep;
+                    case "repeat":
+                    case "repeat_instruction":
+                    case "replay":
+                        return VoiceCommandType.RepeatInstruction;
+                    case "help":
+                    case "show_help":
+                        return VoiceCommandType.ShowHelp;
+                    case "restart":
+                    case "reset":
+                    case "reset_experiment":
+                        return VoiceCommandType.ResetExperiment;
+                    case "pause":
+                    case "pause_experiment":
+                        return VoiceCommandType.PauseExperiment;
+                    case "resume":
+                    case "resume_experiment":
+                        return VoiceCommandType.ResumeExperiment;
+                    case "toggle_menu":
+                    case "menu":
+                        return VoiceCommandType.ToggleMenu;
+                    case "question":
+                    case "ask_question":
+                    case "qa":
+                        return VoiceCommandType.AskQuestion;
+                    case "none":
+                    case "":
+                        break;
+                }
+            }
+
+            // Older backends only returned text. Keep those responses fully
+            // functional and let the local parser identify questions.
+            return ParseVoiceCommand(text);
+        }
+
+        private bool IsDangerConfirmationActive()
+        {
+            return ServiceLocator.Get<DangerWarningController>()?.IsAwaitingConfirmation() == true;
+        }
+
+        private bool ContainsQuestionCue(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            return text.Contains("？") || text.Contains("?") ||
+                text.Contains("什么") || text.Contains("为什么") ||
+                text.Contains("怎么") || text.Contains("如何") ||
+                text.Contains("哪") || text.Contains("多少") ||
+                text.Contains("吗") || text.Contains("呢");
+        }
+
+        private void TriggerVoiceDanger(string message, int dangerLevel)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+
+            DangerLevel level = dangerLevel >= (int)DangerLevel.Critical
+                ? DangerLevel.Critical
+                : dangerLevel == (int)DangerLevel.Hint
+                    ? DangerLevel.Hint
+                    : DangerLevel.Warning;
+
+            ServiceLocator.Get<VoiceFeedbackTTS>()?.SpeakUrgent(message);
+            var monitor = ServiceLocator.Get<ExperimentMonitor>();
+            if (level == DangerLevel.Warning || level == DangerLevel.Critical)
+            {
+                // Keep the existing monitor path so critical backend findings
+                // still update the danger count and score penalty.
+                if (monitor != null)
+                {
+                    monitor.TriggerDanger(message, Vector3.zero, level == DangerLevel.Critical);
+                    return;
+                }
+            }
+
+            var dangerController = ServiceLocator.Get<DangerWarningController>();
+            if (dangerController != null)
+            {
+                dangerController.TriggerDangerWarning(level, message, Vector3.zero,
+                    dangerType: "voice_backend");
+                return;
+            }
+
+            // Minimal scenes may omit both UI services. Keep the event
+            // observable through the existing monitor fallback when possible.
+            monitor?.TriggerDanger(message, Vector3.zero, level == DangerLevel.Critical);
+        }
+
         private void PresentBackendAnswer(string answer)
         {
+            SetState(VoiceInteractionState.Answering, "正在准备回答...");
             var qa = ServiceLocator.Get<AIQuestionAnswering>();
             if (qa != null)
             {
@@ -1089,6 +1617,7 @@ namespace ChemistryLab.AI
 
         private void PresentBackendRetryPrompt()
         {
+            SetState(VoiceInteractionState.Failed, "暂时没有得到有效答案，请再试一次");
             var qa = ServiceLocator.Get<AIQuestionAnswering>();
             if (qa != null)
             {
@@ -1115,6 +1644,16 @@ namespace ChemistryLab.AI
                 foreach (string keyword in cancelKeywords)
                     if (text.Contains(keyword)) return VoiceCommandType.CancelDanger;
             }
+            else
+            {
+                // "取消操作" is still a safe control command outside a
+                // danger modal; it must not fall through to QA. "确认" and
+                // "继续" are treated as a harmless resume-style command
+                // unless a danger confirmation context is active.
+                foreach (string keyword in cancelKeywords)
+                    if (text.Contains(keyword)) return VoiceCommandType.CancelDanger;
+
+            }
 
             foreach (string keyword in nextStepKeywords)
                 if (text.Contains(keyword)) return VoiceCommandType.NextStep;
@@ -1137,6 +1676,10 @@ namespace ChemistryLab.AI
             foreach (string keyword in resumeKeywords)
                 if (text.Contains(keyword)) return VoiceCommandType.ResumeExperiment;
 
+            foreach (string keyword in confirmKeywords)
+                if (text.Contains(keyword) && !ContainsQuestionCue(text))
+                    return VoiceCommandType.ResumeExperiment;
+
             return VoiceCommandType.AskQuestion;
         }
 
@@ -1145,19 +1688,29 @@ namespace ChemistryLab.AI
             switch (command)
             {
                 case VoiceCommandType.ConfirmDanger:
-                    if (ServiceLocator.Get<DangerWarningController>() != null)
+                    if (IsDangerConfirmationActive() &&
+                        ServiceLocator.Get<DangerWarningController>() != null)
                     {
                         ServiceLocator.Get<DangerWarningController>().ConfirmProceed();
+                        SpeakConfirmation("已确认，正在模拟危险后果");
                     }
-                    SpeakConfirmation("已确认，正在模拟危险后果");
+                    else
+                    {
+                        SpeakConfirmation("当前没有等待确认的危险操作");
+                    }
                     break;
 
                 case VoiceCommandType.CancelDanger:
-                    if (ServiceLocator.Get<DangerWarningController>() != null)
+                    if (ServiceLocator.Get<DangerWarningController>() != null &&
+                        IsDangerConfirmationActive())
                     {
                         ServiceLocator.Get<DangerWarningController>().CancelOperation();
+                        SpeakConfirmation("好的，已取消危险操作");
                     }
-                    SpeakConfirmation("好的，已取消危险操作");
+                    else
+                    {
+                        SpeakConfirmation("当前没有等待取消的危险操作");
+                    }
                     break;
 
                 case VoiceCommandType.NextStep:
@@ -1209,9 +1762,16 @@ namespace ChemistryLab.AI
                     break;
 
                 case VoiceCommandType.ResumeExperiment:
-                    Time.timeScale = 1f;
-                    if (statusDisplay != null) statusDisplay.text = "实验继续";
-                    SpeakConfirmation("实验继续");
+                    if (Time.timeScale <= 0f)
+                    {
+                        Time.timeScale = 1f;
+                        if (statusDisplay != null) statusDisplay.text = "实验继续";
+                        SpeakConfirmation("实验继续");
+                    }
+                    else
+                    {
+                        SpeakConfirmation("当前实验没有暂停");
+                    }
                     break;
 
                 case VoiceCommandType.AskQuestion:
@@ -1219,8 +1779,9 @@ namespace ChemistryLab.AI
                     var qa = ServiceLocator.Get<AIQuestionAnswering>();
                     if (qa != null && !string.IsNullOrEmpty(rawText))
                     {
+                        SetState(VoiceInteractionState.Answering, "正在回答...");
                         if (qa.textInputField != null) qa.textInputField.text = rawText;
-                        qa.AskQuestion(rawText);
+                        qa.AskVoiceQuestion(rawText);
                     }
                     break;
                 }
@@ -1322,7 +1883,13 @@ namespace ChemistryLab.AI
             }
 #endif
 
-            if (isRecording && Time.time - recordingStartTime > recordingMaxLength)
+            // The default path submits one complete WAV when the button is
+            // released. Accumulate microphone samples here; streaming mode
+            // owns sampling in VoskStreamingLoop once its session is active.
+            if (isRecording && (!enableStreamingRecognition || !voskSessionActive))
+                AppendCapturedAudio(CaptureNewMicrophoneSamples());
+
+            if (isRecording && Time.unscaledTime - recordingStartTime > recordingMaxLength)
             {
                 StopRecording();
             }
@@ -1344,6 +1911,7 @@ namespace ChemistryLab.AI
             OnRecordingStarted -= HandleVoiceRecordingStarted;
             OnRecordingStopped -= HandleVoiceRecordingStopped;
             OnVoiceRecognized -= HandleVoiceRecognized;
+            if (_qa != null) _qa.OnAnswerReceived -= HandleMentorAnswer;
             if (voskStreamCoroutine != null) StopCoroutine(voskStreamCoroutine);
             if (Microphone.IsRecording(null)) Microphone.End(null);
 #if UNITY_STANDALONE_WIN || UNITY_WSA

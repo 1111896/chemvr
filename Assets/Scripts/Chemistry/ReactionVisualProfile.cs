@@ -41,15 +41,34 @@ namespace ChemistryLab
 
             string equation = result.equation ?? string.Empty;
             string message = result.message ?? string.Empty;
+            if (result.reactionType == ReactionType.DangerousSplash || result.isDangerous &&
+                message.IndexOf("水入", StringComparison.Ordinal) >= 0)
+            {
+                return new ReactionVisualProfile
+                {
+                    reactionId = "water_into_acid",
+                    title = "水误入浓硫酸",
+                    chartProfile = "temperature",
+                    particleStyle = ReactionParticleStyle.Splash,
+                    primaryColor = new Color(1f, 0.38f, 0.18f, 0.9f),
+                    secondaryColor = new Color(1f, 0.80f, 0.55f, 0.5f),
+                    heatIntensity = 1.25f,
+                    equation = equation
+                };
+            }
             if (equation.Contains("Na2CO3") || equation.Contains("NaHCO3"))
                 return Gas("carbon_dioxide", "二氧化碳制取", "gas_flow", new Color(0.72f, 0.9f, 1f, 0.95f), 1.3f);
             if (equation.Contains("Cl2(g)"))
                 return Gas("chlorine", "氯气制备与尾气处理", "gas_flow", new Color(0.72f, 0.9f, 0.24f, 0.7f), 0.8f);
-            if (equation.Contains("H2O2") && (equation.Contains("O2") || message.Contains("气泡")))
+            if (equation.Contains("H2O2") && equation.Contains("MnO2"))
                 return Foam("hydrogen_peroxide", "过氧化氢催化分解", "gas_flow", new Color(0.82f, 0.95f, 1f, 0.95f), 2.1f);
+            if (equation.Contains("KMnO4") && equation.Contains("H2O2"))
+                return Neutral("permanganate_fade", "高锰酸钾褪色", "color_change",
+                    result.productColor, new Color(0.46f, 0.30f, 0.72f, 0.88f));
             if (result.reactionType == ReactionType.Precipitation)
                 return Sediment("precipitation", "沉淀反应", "precipitate", result.productColor, new Color(0.85f, 0.95f, 1f, 0.95f));
-            if (message.Contains("钠") || equation.Contains("2Na+2H2O"))
+            if (result.reactionType == ReactionType.Exothermic &&
+                equation.StartsWith("2Na+2H2O", StringComparison.Ordinal))
             {
                 var profile = Heat("sodium_water", "钠与水反应", "temperature", new Color(1f, 0.72f, 0.32f, 1f));
                 profile.showFlame = true;

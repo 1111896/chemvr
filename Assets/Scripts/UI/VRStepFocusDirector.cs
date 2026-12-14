@@ -510,37 +510,16 @@ namespace ChemistryLab.UI
             outline.effectDistance = new Vector2(1.5f, -1.5f);
             _hudTitle = CreateHudText("StepTitle", _hud.transform, 26f, new Vector2(28f, -20f), new Vector2(704f, 36f));
             _hudBody = CreateHudText("StepBody", _hud.transform, 18f, new Vector2(28f, -62f), new Vector2(704f, 44f));
-            GameObject inspectObject = new GameObject("CompleteInspectionButton", typeof(RectTransform), typeof(Image), typeof(Button));
-            inspectObject.transform.SetParent(_hud.transform, false);
-            RectTransform inspectRect = inspectObject.GetComponent<RectTransform>();
+            _inspectButton = VRUIStyle.CreateButton(_hud.transform, "CompleteInspectionButton", "完成检查",
+                ButtonStyle.Primary, new Vector2(180f, 34f), Vector2.zero);
+            RectTransform inspectRect = _inspectButton != null ? _inspectButton.GetComponent<RectTransform>() : null;
+            if (inspectRect == null) return;
             inspectRect.anchorMin = new Vector2(1f, 0f);
             inspectRect.anchorMax = new Vector2(1f, 0f);
             inspectRect.pivot = new Vector2(1f, 0f);
             inspectRect.anchoredPosition = new Vector2(-24f, 36f);
-            inspectRect.sizeDelta = new Vector2(180f, 34f);
-            Image inspectImage = inspectObject.GetComponent<Image>();
-            inspectImage.sprite = VRUIStyle.RoundedRect;
-            inspectImage.type = Image.Type.Sliced;
-            inspectImage.color = VRUIStyle.Accent;
-            _inspectButton = inspectObject.GetComponent<Button>();
-            _inspectButton.targetGraphic = inspectImage;
-            VRUIStyle.ApplyToButton(_inspectButton);
             _inspectButton.onClick.AddListener(() => _flow?.CompleteInspectionStep());
-            GameObject inspectLabel = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-            inspectLabel.transform.SetParent(inspectObject.transform, false);
-            RectTransform inspectLabelRect = inspectLabel.GetComponent<RectTransform>();
-            inspectLabelRect.anchorMin = Vector2.zero;
-            inspectLabelRect.anchorMax = Vector2.one;
-            inspectLabelRect.offsetMin = Vector2.zero;
-            inspectLabelRect.offsetMax = Vector2.zero;
-            TextMeshProUGUI inspectText = inspectLabel.GetComponent<TextMeshProUGUI>();
-            inspectText.font = VRUIStyle.GetValidFontAsset();
-            inspectText.text = "完成检查";
-            inspectText.fontSize = 16f;
-            inspectText.alignment = TextAlignmentOptions.Center;
-            inspectText.color = Color.white;
-            inspectText.raycastTarget = false;
-            inspectObject.SetActive(false);
+            _inspectButton.gameObject.SetActive(false);
             GameObject track = new GameObject("StepProgressTrack", typeof(RectTransform), typeof(Image));
             track.transform.SetParent(_hud.transform, false);
             RectTransform trackRect = track.GetComponent<RectTransform>();
@@ -570,18 +549,15 @@ namespace ChemistryLab.UI
 
         private static TMP_Text CreateHudText(string name, Transform parent, float size, Vector2 position, Vector2 dimensions)
         {
-            GameObject textObject = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
-            textObject.transform.SetParent(parent, false);
-            RectTransform rect = textObject.GetComponent<RectTransform>();
+            TMP_Text text = VRUIStyle.CreateLabel(parent, name, string.Empty, dimensions, position, size);
+            if (text == null) return null;
+            RectTransform rect = text.rectTransform;
             rect.anchorMin = new Vector2(0f, 1f);
             rect.anchorMax = new Vector2(0f, 1f);
             rect.pivot = new Vector2(0f, 1f);
             rect.anchoredPosition = position;
             rect.sizeDelta = dimensions;
-            TMP_Text text = textObject.GetComponent<TMP_Text>();
-            text.font = VRUIStyle.GetValidFontAsset();
             text.fontSize = size;
-            text.color = VRUIStyle.PrimaryText;
             text.enableWordWrapping = true;
             text.overflowMode = TextOverflowModes.Ellipsis;
             return text;

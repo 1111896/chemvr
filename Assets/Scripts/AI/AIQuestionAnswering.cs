@@ -16,6 +16,7 @@ namespace ChemistryLab.AI
         public string runId;
         public string question;
         public string context;
+        public string source;
     }
 
     [Serializable]
@@ -25,6 +26,8 @@ namespace ChemistryLab.AI
         public bool accurate;
         public string recommendLink;
         public string relatedTopic;
+        public string engine;
+        public bool usedRetrieval;
     }
 
     public class AIQuestionAnswering : MonoBehaviour
@@ -44,6 +47,13 @@ namespace ChemistryLab.AI
         public string studentId { get => _qasid ?? config?.studentId ?? "student_01"; set => _qasid = value; } private string _qasid;
 
         public event Action<string> OnAnswerReceived;
+        public event Action<string> OnAnswerStatusChanged;
+        public string AnswerStatus { get; private set; } = "";
+        public bool IsAsking { get; private set; }
+        private string _previousRun;
+        private string _previousStudent;
+        private string _previousQuestion;
+        private string _previousAnswer;
         private static readonly Dictionary<string, string> KnowledgeBase = new();
 
         static AIQuestionAnswering()
@@ -69,7 +79,7 @@ namespace ChemistryLab.AI
 
         public void OnTextSubmit()
         {
-            if (textInputField == null || string.IsNullOrWhiteSpace(textInputField.text)) return;
+            if (IsAsking || textInputField == null || string.IsNullOrWhiteSpace(textInputField.text)) return;
             string question = textInputField.text.Trim();
             textInputField.text = "";
             AskQuestion(question);
@@ -77,26 +87,61 @@ namespace ChemistryLab.AI
 
         public void AskQuestion(string question)
         {
-            StartCoroutine(PostQuestion(question));
+            AskQuestionFrom(question, "text");
         }
 
-        private IEnumerator PostQuestion(string question)
+        public void AskVoiceQuestion(string question)
         {
+            AskQuestionFrom(question, "voice");
+        }
+
+        private void AskQuestionFrom(string question, string source)
+        {
+            if (IsAsking || string.IsNullOrWhiteSpace(question)) return;
+            if (HasCaptureArgument())
+            {
+                // Local evidence capture must not wait on an optional remote
+                // QA provider. Interactive runs still use the backend below.
+                string localAnswer = SearchKnowledgeBase(question);
+                Display(!string.IsNullOrEmpty(localAnswer)
+                    ? localAnswer
+                    : GetFallbackAnswer(question));
+                SetAnswerStatus("演示模式 · 本地知识库");
+                return;
+            }
+            StartCoroutine(PostQuestion(question.Trim(), source));
+        }
+
+        private static bool HasCaptureArgument()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "-chemvr-capture", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private IEnumerator PostQuestion(string question, string source)
+        {
+            IsAsking = true;
             if (loadingIndicator) loadingIndicator.SetActive(true);
-            if (statusText) statusText.text = "正在思考...";
+            SetAnswerStatus("正在思考…");
 
             string localAnswer = SearchKnowledgeBase(question);
-            string context = GetExperimentContext();
-
             var cfg = config ?? AppConfig.Load();
             var flow = ServiceLocator.Get<ExperimentFlowController>();
+            string runId = flow?.CurrentTelemetryRunId ?? string.Empty;
+            string requestStudent = studentId;
             var req = new QARequest
             {
-                studentId = studentId,
+                studentId = requestStudent,
                 experimentId = flow?.CurrentExperiment?.id ?? cfg.experimentId,
-                runId = flow?.CurrentTelemetryRunId ?? string.Empty,
-                question = question,
-                context = context
+                runId = runId,
+                question = Limit(question, 500),
+                context = GetExperimentContext(flow, runId, requestStudent),
+                source = source
             };
             string json = JsonUtility.ToJson(req);
 
@@ -105,23 +150,69 @@ namespace ChemistryLab.AI
             www.uploadHandler = new UploadHandlerRaw(body);
             www.downloadHandler = new DownloadHandlerBuffer();
             www.SetRequestHeader("Content-Type", "application/json");
-            www.timeout = Mathf.RoundToInt(Mathf.Max(3f, cfg.webRequestTimeout));
+            www.timeout = Mathf.RoundToInt(Mathf.Clamp(
+                cfg.qaRequestTimeoutSeconds, 10f, 90f));
             yield return www.SendWebRequest();
 
+            IsAsking = false;
             if (loadingIndicator) loadingIndicator.SetActive(false);
+            if (runId != (ServiceLocator.Get<ExperimentFlowController>()?.CurrentTelemetryRunId ?? string.Empty)
+                || requestStudent != studentId)
+            {
+                SetAnswerStatus("实验已切换 · 请重新提问");
+                yield break;
+            }
 
             if (www.result == UnityWebRequest.Result.Success)
             {
-                string backendAnswer = "";
-                try { var parsed = JsonUtility.FromJson<QAResponse>(ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text)); backendAnswer = parsed != null ? parsed.answer : ""; } catch { backendAnswer = ""; }
-                if (!string.IsNullOrWhiteSpace(backendAnswer)) Display(backendAnswer);
-                else Display(!string.IsNullOrEmpty(localAnswer) ? localAnswer : GetFallbackAnswer(question));
+                QAResponse parsed = null;
+                try
+                {
+                    parsed = JsonUtility.FromJson<QAResponse>(
+                        ChemistryLab.Core.ChemVRApi.Unwrap(www.downloadHandler.text));
+                }
+                catch
+                {
+                    parsed = null;
+                }
+
+                if (parsed != null && !string.IsNullOrWhiteSpace(parsed.answer))
+                {
+                    if (!string.IsNullOrEmpty(runId) && (IsLlmEngine(parsed.engine) || parsed.accurate))
+                    {
+                        _previousRun = runId;
+                        _previousStudent = requestStudent;
+                        _previousQuestion = Limit(req.question, 220);
+                        _previousAnswer = Limit(parsed.answer, 400);
+                    }
+                    Display(parsed.answer);
+                    SetAnswerStatus(IsLlmEngine(parsed.engine)
+                            ? (parsed.usedRetrieval ? "AI 回答 · 参考实验资料" : "AI 大模型已回答")
+                            : parsed.accurate ? "本地知识库已回答" : "暂未找到可靠答案");
+                }
+                else
+                {
+                    Display(!string.IsNullOrEmpty(localAnswer) ? localAnswer : GetFallbackAnswer(question));
+                    SetAnswerStatus("后端未返回答案 · 使用本地知识");
+                }
             }
             else
             {
                 Display(!string.IsNullOrEmpty(localAnswer) ? localAnswer : GetFallbackAnswer(question));
+                SetAnswerStatus("AI 服务暂不可达 · 使用本地知识");
             }
-            if (statusText) statusText.text = "";
+        }
+
+        private void SetAnswerStatus(string value)
+        {
+            AnswerStatus = value;
+            if (statusText != null) statusText.text = value;
+            OnAnswerStatusChanged?.Invoke(value);
+        }
+
+        private static bool IsLlmEngine(string engine)
+        {
+            return string.Equals(engine, "llm", StringComparison.OrdinalIgnoreCase);
         }
 
         private string SearchKnowledgeBase(string q)
@@ -131,11 +222,27 @@ namespace ChemistryLab.AI
             return "";
         }
 
-        private string GetExperimentContext()
+        private string GetExperimentContext(ExperimentFlowController flow, string runId, string requestStudent)
         {
-            var fc = ServiceLocator.Get<ExperimentFlowController>();
-            var step = fc?.GetCurrentStepData();
-            return step != null ? $"当前实验步骤: {step.title} - {step.description}" : "实验已完成";
+            var step = flow?.GetCurrentStepData();
+            var observation = UI.ReactionVisualDirector.GetTelemetry();
+            string context = step != null
+                ? $"虚拟实验当前步骤：{Limit(step.title, 110)}"
+                : "未选中实验步骤";
+            if (string.IsNullOrEmpty(runId)) return context;
+            if (observation.operation == "reaction" && observation.runId == runId)
+                context += $"\n本次虚拟实验最近一次模拟现象：{Limit(observation.reactionTitle, 120)}";
+            if (_previousRun == runId && _previousStudent == requestStudent)
+                context += $"\n本次实验上一轮答疑（供理解指代）：\n学生：{_previousQuestion}\n导师：{_previousAnswer}";
+            return Limit(context, 1000);
+        }
+
+        private static string Limit(string text, int max)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            if (text.Length <= max) return text;
+            if (char.IsHighSurrogate(text[max - 1])) max--;
+            return text.Substring(0, max);
         }
 
         private string GetFallbackAnswer(string q)
@@ -187,7 +294,7 @@ namespace ChemistryLab.AI
         {
             if (string.IsNullOrWhiteSpace(answer)) return;
             if (loadingIndicator) loadingIndicator.SetActive(false);
-            if (statusText) statusText.text = "";
+            SetAnswerStatus("语音答复");
             Display(answer);
         }
 
@@ -199,7 +306,7 @@ namespace ChemistryLab.AI
         {
             if (loadingIndicator) loadingIndicator.SetActive(false);
             if (answerDisplay) answerDisplay.text = message;
-            if (statusText) statusText.text = message;
+            SetAnswerStatus(message);
             ServiceLocator.Get<VoiceFeedbackTTS>()?.Speak(message);
         }
 
@@ -211,7 +318,7 @@ namespace ChemistryLab.AI
             var tts = ServiceLocator.Get<VoiceFeedbackTTS>();
             if (tts != null && !string.IsNullOrEmpty(answer))
             {
-                tts.Speak(answer);
+                tts.Speak(answer, allowDesktopFallback: true);
             }
         }
     }

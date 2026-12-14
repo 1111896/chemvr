@@ -50,6 +50,13 @@ namespace ChemistryLab.VFX
         private bool EnhanceRenderer(Renderer renderer)
         {
             string name = renderer.gameObject.name.ToLower();
+            // Authored URP materials already carry the imported albedo,
+            // normal and metallic maps. Keep them intact; replacing every
+            // renderer with a flat runtime material destroys the laboratory.
+            if (renderer.sharedMaterial != null &&
+                !ChemistryLab.Core.ChemVRMaterialFactory.IsLegacyOrUnsupported(renderer.sharedMaterial))
+                return false;
+
             Material mat = null;
 
             // 玻璃器皿
@@ -101,19 +108,15 @@ namespace ChemistryLab.VFX
         {
             if (_materialCache.TryGetValue("glass", out var cached)) return cached;
 
-            var mat = new Material(Shader.Find("Standard"));
+            var mat = ChemistryLab.Core.ChemVRMaterialFactory.CreateGlass(
+                "ChemVR Runtime Glass", new Color(0.82f, 0.94f, 1f, 0.20f));
+            if (mat == null) return null;
             mat.SetFloat("_Mode", 3); // Fade
             mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
             mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             mat.SetInt("_ZWrite", 0);
             mat.EnableKeyword("_ALPHABLEND_ON");
             mat.renderQueue = 3000;
-
-            mat.color = new Color(0.85f, 0.92f, 1f, 0.25f);
-            mat.SetFloat("_Metallic", 0.1f);
-            mat.SetFloat("_Glossiness", 0.95f);
-            mat.SetColor("_EmissionColor", new Color(0.05f, 0.1f, 0.15f, 0.5f));
-            mat.EnableKeyword("_EMISSION");
 
             _materialCache["glass"] = mat;
             return mat;
@@ -123,10 +126,9 @@ namespace ChemistryLab.VFX
         {
             if (_materialCache.TryGetValue("metal", out var cached)) return cached;
 
-            var mat = new Material(Shader.Find("Standard"));
-            mat.color = new Color(0.75f, 0.78f, 0.82f, 1f);
-            mat.SetFloat("_Metallic", 0.85f);
-            mat.SetFloat("_Glossiness", 0.6f);
+            var mat = ChemistryLab.Core.ChemVRMaterialFactory.CreateLit(
+                "ChemVR Runtime Metal", new Color(0.75f, 0.78f, 0.82f, 1f), 0.85f, 0.6f);
+            if (mat == null) return null;
 
             _materialCache["metal"] = mat;
             return mat;
@@ -137,19 +139,9 @@ namespace ChemistryLab.VFX
             string key = "liquid_" + color.ToString();
             if (_materialCache.TryGetValue(key, out var cached)) return cached;
 
-            var mat = new Material(Shader.Find("Standard"));
-            mat.SetFloat("_Mode", 3); // Fade
-            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            mat.SetInt("_ZWrite", 0);
-            mat.EnableKeyword("_ALPHABLEND_ON");
-            mat.renderQueue = 3000;
-
-            mat.color = color;
-            mat.SetFloat("_Metallic", 0f);
-            mat.SetFloat("_Glossiness", 0.8f);
-            mat.SetColor("_EmissionColor", color * 0.2f);
-            mat.EnableKeyword("_EMISSION");
+            var mat = ChemistryLab.Core.ChemVRMaterialFactory.CreateLiquid(
+                "ChemVR Runtime Liquid", color);
+            if (mat == null) return null;
 
             _materialCache[key] = mat;
             return mat;
@@ -159,10 +151,9 @@ namespace ChemistryLab.VFX
         {
             if (_materialCache.TryGetValue("table", out var cached)) return cached;
 
-            var mat = new Material(Shader.Find("Standard"));
-            mat.color = new Color(0.35f, 0.3f, 0.25f, 1f);
-            mat.SetFloat("_Metallic", 0.1f);
-            mat.SetFloat("_Glossiness", 0.4f);
+            var mat = ChemistryLab.Core.ChemVRMaterialFactory.CreateLit(
+                "ChemVR Runtime Table", new Color(0.22f, 0.26f, 0.28f, 1f), 0.1f, 0.4f);
+            if (mat == null) return null;
 
             _materialCache["table"] = mat;
             return mat;
@@ -172,12 +163,9 @@ namespace ChemistryLab.VFX
         {
             if (_materialCache.TryGetValue("sodium", out var cached)) return cached;
 
-            var mat = new Material(Shader.Find("Standard"));
-            mat.color = new Color(0.85f, 0.82f, 0.75f, 1f);
-            mat.SetFloat("_Metallic", 0.9f);
-            mat.SetFloat("_Glossiness", 0.7f);
-            mat.SetColor("_EmissionColor", new Color(0.1f, 0.08f, 0.05f, 0.3f));
-            mat.EnableKeyword("_EMISSION");
+            var mat = ChemistryLab.Core.ChemVRMaterialFactory.CreateLit(
+                "ChemVR Runtime Sodium", new Color(0.85f, 0.82f, 0.75f, 1f), 0.9f, 0.7f, 0.3f);
+            if (mat == null) return null;
 
             _materialCache["sodium"] = mat;
             return mat;
@@ -185,27 +173,48 @@ namespace ChemistryLab.VFX
 
         private void EnhanceLighting()
         {
+            if (ChemistryLab.Core.ChemVRVisualQualityDirector.IsVisualAuthorityActive)
+                return;
             // 环境光
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.12f, 0.18f, 0.25f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.15f, 0.2f, 0.28f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.08f, 0.1f, 0.12f, 1f);
-            RenderSettings.ambientIntensity = 1.2f;
-            RenderSettings.reflectionIntensity = 0.8f;
+            RenderSettings.ambientSkyColor = new Color(0.48f, 0.56f, 0.60f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.32f, 0.38f, 0.40f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.16f, 0.19f, 0.20f, 1f);
+            RenderSettings.ambientIntensity = 0.68f;
+            RenderSettings.reflectionIntensity = 0.75f;
 
             // 雾效
-            RenderSettings.fog = true;
-            RenderSettings.fogColor = new Color(0.05f, 0.08f, 0.12f, 1f);
+            RenderSettings.fog = false;
+            RenderSettings.fogColor = new Color(0.24f, 0.30f, 0.32f, 1f);
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = 0.015f;
+            RenderSettings.fogDensity = 0.0015f;
 
             // 主相机背景
             var cam = Camera.main;
             if (cam != null)
             {
-                cam.backgroundColor = new Color(0.03f, 0.05f, 0.08f, 1f);
-                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.07f, 0.1f, 0.12f, 1f);
+                cam.clearFlags = IsCaptureMode()
+                    ? CameraClearFlags.Skybox
+                    : CameraClearFlags.SolidColor;
             }
+        }
+
+        private static bool IsCaptureMode()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "-chemvr-capture", System.StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private static Material CreateMaterial()
+        {
+            return ChemistryLab.Core.ChemVRMaterialFactory.CreateLit(
+                "ChemVR Runtime Material", Color.white);
         }
     }
 }

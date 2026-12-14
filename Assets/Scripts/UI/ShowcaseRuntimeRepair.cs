@@ -36,9 +36,9 @@ namespace ChemistryLab.UI
 
         public static Material CreateParticleMaterial(Color color)
         {
-            Shader shader = FindSupportedShader("Particles/Standard Unlit", "Legacy Shaders/Particles/Alpha Blended", "Sprites/Default", "Unlit/Color", "Standard");
-            if (shader == null) return null;
-            var material = new Material(shader) { color = color };
+            Material material = ChemistryLab.Core.ChemVRMaterialFactory.CreateUnlit(
+                "ChemVR Capture Particle", color);
+            if (material == null) return null;
             Texture2D softCircle = CreateSoftCircleTexture();
             if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", softCircle);
             if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", softCircle);
@@ -114,11 +114,8 @@ namespace ChemistryLab.UI
 
         private static Material CreateSolidMaterial(Color color)
         {
-            Shader shader = FindSupportedShader("Standard", "Unlit/Color", "Sprites/Default");
-            if (shader == null) return null;
-            var material = new Material(shader) { color = color };
-            if (material.HasProperty("_Color")) material.SetColor("_Color", color);
-            return material;
+            return ChemistryLab.Core.ChemVRMaterialFactory.CreateLit(
+                "ChemVR Capture Repair", color, 0.05f, 0.55f);
         }
 
         private static bool NeedsRepair(Material material)
@@ -126,9 +123,14 @@ namespace ChemistryLab.UI
             if (material == null || material.shader == null) return true;
             Shader shader = material.shader;
             if (!shader.isSupported || shader.name.Contains("InternalError")) return true;
-            Color color;
-            try { color = material.color; }
-            catch { return false; }
+            if (ChemistryLab.Core.ChemVRMaterialFactory.IsLegacyOrUnsupported(material))
+                return true;
+            // TextMeshPro and XR vignette shaders intentionally do not expose
+            // the legacy _Color property. Reading material.color on those
+            // shaders logs an engine error every frame, which would poison the
+            // capture manifest even though the material is rendering correctly.
+            if (!material.HasProperty("_Color")) return false;
+            Color color = material.GetColor("_Color");
             return color.r > 0.92f && color.b > 0.92f && color.g < 0.08f;
         }
 
@@ -142,14 +144,5 @@ namespace ChemistryLab.UI
             return renderer is ParticleSystemRenderer ? Color.white : new Color(0.28f, 0.38f, 0.42f, 1f);
         }
 
-        private static Shader FindSupportedShader(params string[] names)
-        {
-            for (int i = 0; i < names.Length; i++)
-            {
-                Shader shader = Shader.Find(names[i]);
-                if (shader != null && shader.isSupported) return shader;
-            }
-            return null;
-        }
     }
 }

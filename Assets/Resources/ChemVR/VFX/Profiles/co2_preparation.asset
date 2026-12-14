@@ -14,11 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   reactionId: co2_preparation
   title: co2_preparation
-  chartProfile: 
-  vfxPrefab: {fileID: 5745851684892004376, guid: afcdf334f1566fc4695afa7e7a246274, type: 3}
+  chartProfile: gas_flow
+  vfxPrefab: {fileID: 5745851684892004376, guid: 7fe3477b54249998caef7f4b4c131ac3, type: 3}
+  usePrefabAccent: 0
   duration: -1
   primaryColor: {r: 0.95, g: 0.95, b: 0.95, a: 1}
-  secondaryColor: {r: 1, g: 1, b: 1, a: 1}
+  secondaryColor: {r: 0.9675, g: 0.9675, b: 0.9675, a: 1}
   heatIntensity: 0
   sfx: 1
   hapticPattern: light

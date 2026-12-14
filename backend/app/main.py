@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from . import config, database
-from .routers import danger, operations, qa, scores, speech, system, tts, vision
+from .routers import danger, operations, qa, rag, scores, speech, system, tts, vision
 from .services.asr_engine import asr
 from .services import llm as llm_service
 
@@ -22,6 +22,7 @@ from .services import llm as llm_service
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     database.init_db()
+    config.RAG_DOCUMENTS_DIR.mkdir(parents=True, exist_ok=True)
     asr.startup()
     yield
 
@@ -37,7 +38,7 @@ app.add_middleware(
     CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS, allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"], allow_headers=["*"])
 
-for module in (speech, qa, operations, danger, scores, vision, tts, system):
+for module in (speech, qa, operations, danger, scores, vision, tts, system, rag):
     app.include_router(module.router)
 
 WEB_DIR = Path(__file__).parent / "web"

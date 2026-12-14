@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from .. import config
 from ..services.asr_engine import asr
 from ..services import llm
+from ..services import rag
 from .qa import LOCAL_KB
 
 router = APIRouter(prefix="/api/vr", tags=["system"])
@@ -22,9 +23,10 @@ async def system_status():
         "speech": "ready" if asr.ready else ("unavailable" if asr.status == "error" else "starting"),
         "vision": "placeholder-available",  # 占位实现：接收正常、识别为安全结果
         "qa": {
-            "engine": "llm" if llm_ok else "offline-knowledge-base",
+            "engine": "rag-llm" if rag.enabled() and llm_ok else ("llm" if llm_ok else "offline-knowledge-base"),
             "knowledgeBaseSize": len(LOCAL_KB),
             "llmEnabled": llm_ok,
+            "ragEnabled": rag.enabled(),
             "llmModel": config.LLM_MODEL if llm_ok else "",
         },
         "allOffline": not llm_ok,

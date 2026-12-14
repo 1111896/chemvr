@@ -6,8 +6,10 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using TMPro;
 using ChemistryLab;
+using ChemistryLab.Apparatus;
 using ChemistryLab.AI;
 using ChemistryLab.Core;
+using ChemistryLab.Interaction;
 
 namespace ChemistryLab.UI
 {
@@ -41,10 +43,15 @@ namespace ChemistryLab.UI
         private TMP_Text _stepSafetyText;
         private TMP_Text _liquidStatusText;
         private TMP_Text _statusText;
+        private TMP_Text _statusTitleText;
+        private GameObject _statusPanel;
         private Image _progressFill;
         private TextMeshProUGUI _startButtonText;
         private TMP_InputField _questionInput;
         private TMP_Text _qaAnswerText;
+        private TMP_Text _qaSourceText;
+        private ScrollRect _qaAnswerScroll;
+        private Button _askButton;
         private TMP_Text _voiceButtonText;
         private DangerWarningController _dangerController;
         private AIQuestionAnswering _qa;
@@ -62,6 +69,15 @@ namespace ChemistryLab.UI
         private Transform _selectionListRoot;
         private Transform _stepListRoot;
         private Transform _actionPanel;
+        private Button _inspectActionButton;
+        private Button _stirActionButton;
+        private Button _autoStepActionButton;
+        private Button _safePourActionButton;
+        private Button _dangerPourActionButton;
+        private Button _demoActionButton;
+        private Button _skipActionButton;
+        private Button _modeActionButton;
+        private TMP_Text _modeActionButtonText;
         private GameObject _selectionPanel;
         private Button _backToSelectionButton;
         private readonly List<GameObject> _experimentButtons = new List<GameObject>();
@@ -71,6 +87,7 @@ namespace ChemistryLab.UI
         private Camera _desktopCamera;
         private Vector3 _menuCameraPosition;
         private Quaternion _menuCameraRotation;
+        private float _menuCameraFieldOfView = 60f;
         private bool _hasMenuCameraPose;
         private int _builtExperimentCount = -1;
         private int _lastActiveExperimentIndex = -1;
@@ -79,6 +96,8 @@ namespace ChemistryLab.UI
         private bool _flowEventsSubscribed;
         private string _statusMessage = "";
         private bool _dangerEventsSubscribed;
+        private bool _runtimeLogSubscribed;
+        private string _pendingDesktopDangerAction;
 
         private class StepRow
         {
@@ -118,6 +137,7 @@ namespace ChemistryLab.UI
             {
                 _menuCameraPosition = _desktopCamera.transform.position;
                 _menuCameraRotation = _desktopCamera.transform.rotation;
+                _menuCameraFieldOfView = _desktopCamera.fieldOfView;
                 _hasMenuCameraPose = true;
             }
             var mouseController = FindObjectOfType<DesktopMouseLabController>();
@@ -126,10 +146,12 @@ namespace ChemistryLab.UI
 
             EnsureDesktopEventSystem();
             BuildHud();
+            OpenDefaultAcidDilution();
             SubscribeToFlowEvents();
             SubscribeToDangerEvents();
             SubscribeToQAEvents();
             SubscribeToVoiceEvents();
+            SubscribeToRuntimeLogs();
             _selectionVisible = !_flow.IsExperimentActive;
             RefreshAll();
             ApplyPanelVisibility();
@@ -142,6 +164,7 @@ namespace ChemistryLab.UI
             UnsubscribeFromDangerEvents();
             UnsubscribeFromQAEvents();
             UnsubscribeFromVoiceEvents();
+            UnsubscribeFromRuntimeLogs();
         }
 
         /// <summary>
@@ -270,16 +293,30 @@ namespace ChemistryLab.UI
             if (_qa == null) _qa = FindObjectOfType<AIQuestionAnswering>();
             if (_qa == null) return;
             _qa.OnAnswerReceived += HandleQAAnswer;
+            _qa.OnAnswerStatusChanged += HandleQAStatus;
         }
 
         private void UnsubscribeFromQAEvents()
         {
-            if (_qa != null) _qa.OnAnswerReceived -= HandleQAAnswer;
+            if (_qa == null) return;
+            _qa.OnAnswerReceived -= HandleQAAnswer;
+            _qa.OnAnswerStatusChanged -= HandleQAStatus;
         }
 
         private void HandleQAAnswer(string answer)
         {
             if (_qaAnswerText != null) _qaAnswerText.text = answer;
+            if (_qaAnswerScroll != null)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_qaAnswerScroll.content);
+                _qaAnswerScroll.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        private void HandleQAStatus(string status)
+        {
+            if (_qaSourceText != null) _qaSourceText.text = status;
+            if (_askButton != null) _askButton.interactable = _qa == null || !_qa.IsAsking;
         }
 
         private void SubscribeToVoiceEvents()
@@ -298,6 +335,58 @@ namespace ChemistryLab.UI
             _voiceRecognition.OnRecordingStarted -= HandleVoiceRecordingStarted;
             _voiceRecognition.OnRecordingStopped -= HandleVoiceRecordingStopped;
             _voiceRecognition.OnVoiceRecognized -= HandleVoiceRecognized;
+        }
+
+        private void SubscribeToRuntimeLogs()
+        {
+            if (_runtimeLogSubscribed) return;
+            Application.logMessageReceived += HandleRuntimeLog;
+            _runtimeLogSubscribed = true;
+        }
+
+        private void UnsubscribeFromRuntimeLogs()
+        {
+            if (!_runtimeLogSubscribed) return;
+            Application.logMessageReceived -= HandleRuntimeLog;
+            _runtimeLogSubscribed = false;
+        }
+
+        /// <summary>
+        /// Important runtime feedback used to be visible only in the Unity
+        /// Console. Mirror the small set of learner-facing messages into the
+        /// HUD while keeping the panel non-blocking and leaving effects/UI
+        /// events untouched.
+        /// </summary>
+        private void HandleRuntimeLog(string condition, string stackTrace, LogType type)
+        {
+            string message = condition ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(message)) return;
+
+            bool learnerFacing = message.IndexOf("[ChemVR]", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 message.IndexOf("[TTS]", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 message.IndexOf("[VoiceFeedbackTTS]", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 message.IndexOf("AutoPourDemo", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!learnerFacing) return;
+
+            string display = message;
+            if (message.IndexOf("Curl error", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                message.IndexOf("后端不可用", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                message.IndexOf("Request timeout", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                display = "语音服务暂时不可用，已保留屏幕文字提示";
+            }
+            else
+            {
+                display = display.Replace("[ChemVR]", string.Empty)
+                                 .Replace("[TTS]", string.Empty)
+                                 .Replace("[VoiceFeedbackTTS]", string.Empty)
+                                 .Trim();
+                if (display.Length > 92) display = display.Substring(0, 92) + "…";
+            }
+
+            if (type == LogType.Error || type == LogType.Exception)
+                display = "运行提示：" + display;
+            ShowExternalMessage(display);
         }
 
         private void HandleVoiceRecordingStarted()
@@ -328,7 +417,8 @@ namespace ChemistryLab.UI
 
         private void HandleStepStarted(int stepIndex)
         {
-            SetStatus("\u6b65\u9aa4\u5df2\u5207\u6362");
+            ExperimentStepData step = _flow != null ? _flow.GetCurrentStepData() : null;
+            SetStatus(step != null ? "步骤 " + (stepIndex + 1) + "：" + step.title : "步骤已切换");
             RefreshAll();
         }
 
@@ -701,13 +791,13 @@ namespace ChemistryLab.UI
             _subtitleText = CreateText("ExperimentSubtitle", panel, "\u8bf7\u5728\u4e0b\u65b9\u9009\u62e9\u5b9e\u9a8c", 16, TextAlignmentOptions.TopLeft, VRUIStyle.MutedText,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -52f), new Vector2(-18f, 24f));
 
-            // ② 实验选择（横排 3 个标签）
+            // ② 实验选择（四列两行，给八个实验留出稳定空间）
             _experimentListRoot = CreateRect("ExperimentList", panel,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(14f, -84f), new Vector2(-14f, -132f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(14f, -84f), new Vector2(-14f, -164f));
 
             // ③ 步骤进度条
             var progressBackground = CreatePanel("ProgressBackground", panel,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -150f), new Vector2(-18f, -124f), new Color(0.09f, 0.16f, 0.25f, 1f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -178f), new Vector2(-18f, -154f), new Color(0.09f, 0.16f, 0.25f, 1f));
             _progressFill = CreateImage("ProgressFill", progressBackground.transform, VRUIStyle.AccentBright);
             SetRect(_progressFill.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _progressFill.type = Image.Type.Filled;
@@ -720,69 +810,129 @@ namespace ChemistryLab.UI
 
             // ④ 当前步骤卡
             _stepNumberText = CreateText("StepNumber", panel, "\u6b65\u9aa4", 18, TextAlignmentOptions.TopLeft, VRUIStyle.WarningText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -182f), new Vector2(-18f, 26f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -210f), new Vector2(-18f, 26f));
 
             _stepTitleText = CreateText("StepTitle", panel, "\u8bf7\u9009\u62e9\u5b9e\u9a8c", 26, TextAlignmentOptions.TopLeft, Color.white,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -212f), new Vector2(-18f, 44f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -240f), new Vector2(-18f, 44f));
 
             _stepDescriptionText = CreateText("StepDescription", panel, "\u5b9e\u9a8c\u6b65\u9aa4\u8bf4\u660e\u4f1a\u663e\u793a\u5728\u8fd9\u91cc", 17, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -256f), new Vector2(-18f, 42f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -284f), new Vector2(-18f, 42f));
 
             _stepGuideText = CreateText("StepGuide", panel, "\u64cd\u4f5c\u6307\u5bfc", 16, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -298f), new Vector2(-18f, 52f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -326f), new Vector2(-18f, 52f));
 
             _stepSafetyText = CreateText("StepSafety", panel, "\u5b89\u5168\u63d0\u793a", 16, TextAlignmentOptions.TopLeft, VRUIStyle.WarningText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -350f), new Vector2(-18f, 44f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -380f), new Vector2(-18f, 44f));
 
             _stepSuccessText = CreateText("StepSuccess", panel, "\u5b8c\u6210\u6807\u51c6", 15, TextAlignmentOptions.TopLeft, VRUIStyle.MutedText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -386f), new Vector2(-18f, 18f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -430f), new Vector2(-18f, 26f));
 
             // ⑤ 步骤列表（紧凑）
             CreateText("StepsTitle", panel, "\u5b9e\u9a8c\u6b65\u9aa4", 18, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -404f), new Vector2(-18f, 28f));
-            _stepListRoot = CreateListRoot(panel, "StepList", new Vector2(16f, -436f), 350f, 180f);
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -462f), new Vector2(-18f, 28f));
+            _stepListRoot = CreateListRoot(panel, "StepList", new Vector2(16f, -494f), 350f, 180f);
 
             _liquidStatusText = null;
 
-            // ⑥ 底部操作排：提示 / 开始 / 重置 / 确认检查 / 自动演示
+            // ⑥ 底部操作排：通用步骤操作与酸稀释安全演示
             BuildActionPanel(panel);
 
             // ⑦ AI 助手（可折叠）
             BuildQuestionPanel(panel);
 
-            _statusText = CreateText("StatusMessage", panel, "\u5c31\u7eea", 15, TextAlignmentOptions.BottomLeft, VRUIStyle.MutedText,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(18f, 12f), new Vector2(-18f, 30f));
+            _statusPanel = CreatePanel("StatusPanel", panel,
+                new Vector2(0f, 0f), new Vector2(1f, 0f),
+                new Vector2(14f, 202f), new Vector2(-14f, 256f),
+                new Color(0.07f, 0.13f, 0.20f, 0.98f)).gameObject;
+            Image statusBackground = _statusPanel.GetComponent<Image>();
+            if (statusBackground != null) statusBackground.raycastTarget = false;
+            CanvasGroup statusGroup = _statusPanel.AddComponent<CanvasGroup>();
+            statusGroup.interactable = false;
+            statusGroup.blocksRaycasts = false;
+
+            _statusTitleText = CreateText("StatusTitle", _statusPanel.transform, "实验反馈", 13,
+                TextAlignmentOptions.MidlineLeft, VRUIStyle.AccentBright,
+                new Vector2(0f, 0f), new Vector2(0f, 1f),
+                new Vector2(10f, 0f), new Vector2(88f, 0f));
+            _statusText = CreateText("StatusMessage", _statusPanel.transform, "就绪｜左键抓取，滚轮调整距离，R倾倒，F复位，右键观察", 13,
+                TextAlignmentOptions.MidlineLeft, VRUIStyle.SecondaryText,
+                new Vector2(0f, 0f), new Vector2(1f, 1f),
+                new Vector2(94f, 3f), new Vector2(-10f, -3f));
+            _statusText.enableWordWrapping = true;
+            _statusText.maxVisibleLines = 2;
+            _statusText.overflowMode = TextOverflowModes.Truncate;
 
             return panel;
         }
 
         private void BuildActionPanel(RectTransform panel)
         {
-            _actionPanel = CreateRect("ActionPanel", panel, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 16f), new Vector2(-14f, 138f));
+            _actionPanel = CreateRect("ActionPanel", panel, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 16f), new Vector2(-14f, 186f));
 
-            // 两行操作排：第 1 行 提示/开始/重置；第 2 行 确认检查/自动演示（窄面板放得下）
+            // 四列三行：流程控制、真实操作提示和学习模式都集中在桌面 HUD。
             var hintButton = CreateButton("HintButton", _actionPanel, "提示",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(76f, 44f), OnHintClicked);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 134f), new Vector2(72f, 36f), OnHintClicked);
             var startButton = CreateButton("StartButton", _actionPanel, "开始实验",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(86f, 0f), new Vector2(116f, 44f), OnStartClicked);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(78f, 134f), new Vector2(88f, 36f), OnStartClicked);
             var restartButton = CreateButton("RestartButton", _actionPanel, "重置实验",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(212f, 0f), new Vector2(104f, 44f), OnRestartClicked);
-            var inspectButton = CreateButton("InspectButton", _actionPanel, "确认检查",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, -52f), new Vector2(120f, 44f), OnInspectClicked);
-            var demoButton = CreateButton("DemoButton", _actionPanel, "自动演示",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(130f, -52f), new Vector2(140f, 44f), OnDemoClicked);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(172f, 134f), new Vector2(82f, 36f), OnRestartClicked);
+            _demoActionButton = CreateButton("DemoButton", _actionPanel, "自动演示",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(258f, 134f), new Vector2(94f, 36f), OnDemoClicked);
+            var explainButton = CreateButton("ExplainButton", _actionPanel, "讲解步骤",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 94f), new Vector2(82f, 36f), OnExplainCurrentStepClicked);
+            _inspectActionButton = CreateButton("InspectButton", _actionPanel, "确认检查",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(88f, 94f), new Vector2(88f, 36f), OnInspectClicked);
+            _stirActionButton = CreateButton("StirButton", _actionPanel, "搅拌",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(182f, 94f), new Vector2(68f, 36f), OnStirClicked);
+            _skipActionButton = CreateButton("SkipButton", _actionPanel, "跳过步骤",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(256f, 94f), new Vector2(96f, 36f), OnSkipClicked);
+            _autoStepActionButton = CreateButton("AutoStepButton", _actionPanel, "执行当前步",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 54f), new Vector2(96f, 36f), OnAutoStepClicked);
+            _modeActionButton = CreateButton("ModeButton", _actionPanel, "模式：引导",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(100f, 54f), new Vector2(96f, 36f), OnModeClicked);
+            _safePourActionButton = CreateButton("SafePourButton", _actionPanel, "安全倒液",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(200f, 54f), new Vector2(84f, 36f), OnSafePourClicked);
+            _dangerPourActionButton = CreateButton("DangerPourButton", _actionPanel, "危险演示",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(288f, 54f), new Vector2(84f, 36f), OnDangerPourClicked);
 
             _startButtonText = startButton.GetComponentInChildren<TextMeshProUGUI>();
+            _modeActionButtonText = _modeActionButton.GetComponentInChildren<TMP_Text>();
             VRUIStyle.ApplyToButton(hintButton);
             VRUIStyle.ApplyToButton(startButton);
             VRUIStyle.ApplyToButton(restartButton);
-            VRUIStyle.ApplyToButton(inspectButton);
-            VRUIStyle.ApplyToButton(demoButton);
+            VRUIStyle.ApplyToButton(_demoActionButton);
+            VRUIStyle.ApplyToButton(explainButton);
+            VRUIStyle.ApplyToButton(_inspectActionButton);
+            VRUIStyle.ApplyToButton(_stirActionButton);
+            VRUIStyle.ApplyToButton(_skipActionButton);
+            VRUIStyle.ApplyToButton(_autoStepActionButton);
+            VRUIStyle.ApplyToButton(_modeActionButton);
+            VRUIStyle.ApplyToButton(_safePourActionButton);
+            VRUIStyle.ApplyToButton(_dangerPourActionButton);
+
+            Button[] compactButtons =
+            {
+                hintButton, startButton, restartButton, _demoActionButton, explainButton,
+                _inspectActionButton, _stirActionButton, _skipActionButton,
+                _autoStepActionButton, _modeActionButton, _safePourActionButton, _dangerPourActionButton
+            };
+            for (int i = 0; i < compactButtons.Length; i++)
+            {
+                TMP_Text text = compactButtons[i] != null ? compactButtons[i].GetComponentInChildren<TMP_Text>() : null;
+                if (text != null) text.fontSize = 13f;
+            }
+            RefreshActionButtons();
         }
 
         private void OnDemoClicked()
         {
             if (ChemVRDemoDirector.Instance == null) return;
+            if (_flow != null && _flow.CurrentExperiment != null &&
+                !string.Equals(_flow.CurrentExperiment.id, "exp_acid_dilution", StringComparison.Ordinal))
+            {
+                SetStatus("自动演示当前用于浓硫酸稀释；其他实验请使用“讲解步骤”和“执行当前步”");
+                return;
+            }
             if (ChemVRDemoDirector.Instance.IsDemoActive)
             {
                 ChemVRDemoDirector.Instance.StopDemo();
@@ -800,12 +950,12 @@ namespace ChemistryLab.UI
         {
             // 折叠标题栏（默认收起，点击展开问答区）
             _qaToggle = CreateButton("QAToggle", panel, "AI 实验助手  ▾",
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 190f), new Vector2(-28f, 48f), ToggleQa).gameObject;
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 264f), new Vector2(-28f, 48f), ToggleQa).gameObject;
             VRUIStyle.ApplyToButton(_qaToggle.GetComponent<Button>());
 
             _qaArea = CreatePanel("QAArea", panel,
                 new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(14f, 238f), new Vector2(-14f, 96f),
+                new Vector2(14f, 312f), new Vector2(-14f, 96f),
                 new Color(0.06f, 0.12f, 0.20f, 0.96f)).gameObject;
 
             _questionInput = CreateTextInput("QuestionInput", _qaArea.transform, "\u8f93\u5165\u95ee\u9898...",
@@ -816,11 +966,36 @@ namespace ChemistryLab.UI
             var voiceButton = CreateButton("VoiceButton", _qaArea.transform, "\u8bed\u97f3",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(176f, -86f), new Vector2(110f, 36f), OnVoiceQuestion);
             VRUIStyle.ApplyToButton(askButton);
+            _askButton = askButton;
             VRUIStyle.ApplyToButton(voiceButton);
             _voiceButtonText = voiceButton.GetComponentInChildren<TMP_Text>();
 
-            _qaAnswerText = CreateText("QAAnswer", _qaArea.transform, "\u7b54\u6848\u5c06\u663e\u793a\u5728\u8fd9\u91cc", 15, TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(12f, -178f), new Vector2(-12f, -126f));
+            _qaSourceText = CreateText("QAAnswerSource", _qaArea.transform, "", 13, TextAlignmentOptions.MidlineLeft,
+                VRUIStyle.AccentBright, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(12f, -153f), new Vector2(-12f, -125f));
+            _qaSourceText.overflowMode = TextOverflowModes.Ellipsis;
+            _qaSourceText.enableWordWrapping = false;
+
+            var viewport = CreateRect("QAAnswerViewport", _qaArea.transform, Vector2.zero, Vector2.one,
+                new Vector2(12f, 12f), new Vector2(-12f, -155f));
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var hitArea = viewport.gameObject.AddComponent<Image>();
+            hitArea.color = Color.clear;
+            _qaAnswerScroll = viewport.gameObject.AddComponent<ScrollRect>();
+            _qaAnswerScroll.viewport = viewport;
+            _qaAnswerScroll.horizontal = false;
+            _qaAnswerScroll.movementType = ScrollRect.MovementType.Clamped;
+            _qaAnswerScroll.scrollSensitivity = 20f;
+            _qaAnswerText = CreateText("QAAnswer", viewport, "", 15,
+                TextAlignmentOptions.TopLeft, VRUIStyle.SecondaryText, new Vector2(0f, 1f),
+                Vector2.one, new Vector2(0f, -24f), Vector2.zero);
+            _qaAnswerText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            _qaAnswerText.richText = false;
+            _qaAnswerText.enableWordWrapping = true;
+            _qaAnswerText.overflowMode = TextOverflowModes.Overflow;
+            var fitter = _qaAnswerText.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            _qaAnswerScroll.content = _qaAnswerText.rectTransform;
 
             _qaArea.SetActive(false);
         }
@@ -889,7 +1064,11 @@ namespace ChemistryLab.UI
         {
             if (dangerEvent == null) return;
             _shownDangerEvent = dangerEvent;
-            if (_dangerModal != null) _dangerModal.SetActive(true);
+            if (_dangerModal != null)
+            {
+                _dangerModal.SetActive(true);
+                _dangerModal.transform.SetAsLastSibling();
+            }
             if (_dangerMessageText != null) _dangerMessageText.text = dangerEvent.message;
             if (_dangerEquationText != null) _dangerEquationText.text = string.IsNullOrEmpty(dangerEvent.chemicalEquation) ? "" : "\u53cd\u5e94: " + dangerEvent.chemicalEquation;
             if (_dangerProceedButtonText != null) _dangerProceedButtonText.text = "\u6211\u5df2\u4e86\u89e3\u98ce\u9669，\u7ee7\u7eed\u4f53\u9a8c";
@@ -903,6 +1082,29 @@ namespace ChemistryLab.UI
             // recorded and user-driven decisions.
             if (_shownDangerEvent != null && dangerEvent != _shownDangerEvent) return;
             HideDangerModal();
+
+            if (dangerEvent != null && dangerEvent.studentConfirmedProceed &&
+                !string.IsNullOrEmpty(_pendingDesktopDangerAction))
+            {
+                string action = _pendingDesktopDangerAction;
+                _pendingDesktopDangerAction = null;
+                if (action == "pick")
+                {
+                    _flow?.CheckAction("pick", null, null);
+                    SetStatus("已确认风险，完成金属钠投入步骤");
+                    RefreshAll();
+                }
+                else if (action == "water_trough")
+                {
+                    SetStatus("已确认风险，开始观察金属钠与水的反应");
+                    RefreshAll();
+                }
+            }
+            else if (dangerEvent != null && dangerEvent.studentCancelled)
+            {
+                _pendingDesktopDangerAction = null;
+                SetStatus("已取消危险操作，实验流程保持安全");
+            }
         }
 
         private void HideDangerModal()
@@ -933,11 +1135,12 @@ namespace ChemistryLab.UI
         {
             string question = _questionInput != null ? _questionInput.text.Trim() : "";
             if (string.IsNullOrEmpty(question)) return;
-            if (_questionInput != null) _questionInput.text = "";
-            if (_qaAnswerText != null) _qaAnswerText.text = "\u6b63\u5728\u601d\u8003...";
             if (_qa == null) _qa = ServiceLocator.Get<AIQuestionAnswering>();
             if (_qa == null) _qa = FindObjectOfType<AIQuestionAnswering>();
-            _qa?.AskQuestion(question);
+            if (_qa == null || _qa.IsAsking) return;
+            if (_questionInput != null) _questionInput.text = "";
+            if (_qaAnswerText != null) _qaAnswerText.text = "";
+            _qa.AskQuestion(question);
         }
 
         private void OnVoiceQuestion()
@@ -999,17 +1202,12 @@ namespace ChemistryLab.UI
             _coreExperimentIndices.Clear();
             if (_flow == null || _flow.availableExperiments == null) return;
 
-            string[] ids = { "exp_acid_dilution", "exp_chlorine_preparation", "exp_sodium_water" };
-            for (int i = 0; i < ids.Length; i++)
+            // 桌面演示需要覆盖完整的实验目录。保持数组原顺序，
+            // 这样实验卡片、工位导航和评分记录使用同一索引。
+            for (int e = 0; e < _flow.availableExperiments.Length; e++)
             {
-                for (int e = 0; e < _flow.availableExperiments.Length; e++)
-                {
-                    if (_flow.availableExperiments[e] != null && _flow.availableExperiments[e].id == ids[i])
-                    {
-                        _coreExperimentIndices.Add(e);
-                        break;
-                    }
-                }
+                if (_flow.availableExperiments[e] != null)
+                    _coreExperimentIndices.Add(e);
             }
         }
 
@@ -1027,14 +1225,27 @@ namespace ChemistryLab.UI
                 }
                 _experimentButtons.Clear();
 
+                const int columns = 4;
+                const float buttonWidth = 88f;
+                const float buttonHeight = 36f;
+                const float gap = 4f;
                 for (int i = 0; i < count; i++)
                 {
                     int index = _coreExperimentIndices[i];
                     ExperimentDefinition experiment = _flow.availableExperiments[index];
+                    int row = i / columns;
+                    int column = i % columns;
                     Button button = CreateButton("ExperimentButton" + i, _experimentListRoot, experiment.displayName,
-                        new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(i * 122f, 0f), new Vector2(118f, 44f), () => SelectExperiment(index));
+                        new Vector2(0f, 1f), new Vector2(0f, 1f),
+                        new Vector2(column * (buttonWidth + gap), -row * (buttonHeight + gap)),
+                        new Vector2(buttonWidth, buttonHeight), () => SelectExperiment(index));
                     var label = button.GetComponentInChildren<TMP_Text>();
-                    if (label != null) label.fontSize = 14;
+                    if (label != null)
+                    {
+                        label.fontSize = 11;
+                        label.enableWordWrapping = true;
+                        label.maxVisibleLines = 2;
+                    }
                     VRUIStyle.ApplyToButton(button);
                     _experimentButtons.Add(button.gameObject);
                 }
@@ -1082,14 +1293,20 @@ namespace ChemistryLab.UI
             while (_stepRows.Count < steps.Count)
             {
                 int index = _stepRows.Count;
-                GameObject rowGo = new GameObject("StepRow" + index, typeof(RectTransform), typeof(Image));
+                GameObject rowGo = new GameObject("StepRow" + index, typeof(RectTransform), typeof(Image), typeof(Button));
                 rowGo.transform.SetParent(_stepListRoot, false);
                 SetRect(rowGo.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -index * 44f), new Vector2(348f, 40f));
 
                 var rowImage = rowGo.GetComponent<Image>();
                 rowImage.sprite = VRUIStyle.RoundedRect;
                 rowImage.type = Image.Type.Sliced;
-                rowImage.raycastTarget = false;
+                rowImage.raycastTarget = true;
+
+                var rowButton = rowGo.GetComponent<Button>();
+                rowButton.targetGraphic = rowImage;
+                rowButton.transition = Selectable.Transition.None;
+                rowButton.navigation = new Navigation { mode = Navigation.Mode.None };
+                rowButton.onClick.AddListener(() => OnStepRowClicked(index));
 
                 var labelGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
                 labelGo.transform.SetParent(rowGo.transform, false);
@@ -1146,9 +1363,68 @@ namespace ChemistryLab.UI
             }
         }
 
+        private void OnStepRowClicked(int stepIndex)
+        {
+            if (_flow == null || _flow.ActiveSteps == null ||
+                stepIndex < 0 || stepIndex >= _flow.ActiveSteps.Count)
+                return;
+
+            if (!_flow.IsExperimentActive)
+            {
+                SetStatus("请先点击开始实验");
+                return;
+            }
+
+            ExperimentStepData step = _flow.ActiveSteps[stepIndex];
+            if (stepIndex != _flow.CurrentStepIndex)
+            {
+                SetStatus(stepIndex < _flow.CurrentStepIndex
+                    ? "该步骤已完成，当前不能回看操作流程"
+                    : "请先完成当前步骤，实验流程不会跳步");
+                return;
+            }
+
+            if (step == null) return;
+            string guide = string.IsNullOrWhiteSpace(step.detailedGuide)
+                ? step.description
+                : step.detailedGuide;
+            ExplainStep(step, guide);
+        }
+
+        private void OnExplainCurrentStepClicked()
+        {
+            if (!EnsureExperimentActive()) return;
+            ExperimentStepData step = _flow.GetCurrentStepData();
+            if (step == null) return;
+            ExplainStep(step, string.IsNullOrWhiteSpace(step.detailedGuide) ? step.description : step.detailedGuide);
+        }
+
+        private void ExplainStep(ExperimentStepData step, string guide)
+        {
+            if (step == null) return;
+            SetStatus("正在讲解当前步骤：" + step.title);
+
+            if (_flow != null && _flow.CurrentExperiment != null &&
+                _flow.CurrentExperiment.id == "exp_acid_dilution")
+            {
+                ChemVRAcidDilutionMentor3D mentor = FindObjectOfType<ChemVRAcidDilutionMentor3D>();
+                if (mentor != null)
+                {
+                    mentor.ExplainCurrentStep();
+                    return;
+                }
+            }
+
+            // 其他实验没有绑定专属导师时，仍把完整讲解留在桌面 HUD，
+            // 避免用户只能在 Console 里看到步骤内容。
+            ShowExternalMessage(step.title + "：" + guide);
+            Debug.Log("[Desktop HUD] 当前步骤：" + step.title + "。" + guide, this);
+        }
+
         private void RefreshRightPanel()
         {
             if (_flow == null) return;
+            RefreshActionButtons();
 
             if (_scoreValueText != null) _scoreValueText.text = Mathf.RoundToInt(_flow.TotalScore).ToString();
             if (_progressFill != null) _progressFill.fillAmount = _flow.GetProgress();
@@ -1221,6 +1497,40 @@ namespace ChemistryLab.UI
             }
         }
 
+        private void RefreshActionButtons()
+        {
+            ExperimentStepData step = _flow != null && _flow.IsExperimentActive
+                ? _flow.GetCurrentStepData()
+                : null;
+            string action = step != null ? step.requiredAction : string.Empty;
+            bool isAcidDilution = _flow != null && _flow.CurrentExperiment != null &&
+                string.Equals(_flow.CurrentExperiment.id, "exp_acid_dilution", StringComparison.Ordinal);
+
+            if (_inspectActionButton != null) _inspectActionButton.interactable = step != null && action == "inspect";
+            if (_stirActionButton != null) _stirActionButton.interactable = step != null && action == "stir";
+            if (_autoStepActionButton != null) _autoStepActionButton.interactable = step != null;
+            if (_skipActionButton != null)
+                _skipActionButton.interactable = step != null && _flow.CurrentLearningMode != LearningMode.Guided;
+            if (_modeActionButton != null)
+                _modeActionButton.interactable = _flow != null;
+            if (_modeActionButtonText != null)
+                _modeActionButtonText.text = "模式：" + GetLearningModeName(_flow != null ? _flow.CurrentLearningMode : LearningMode.Guided);
+            if (_demoActionButton != null)
+            {
+                _demoActionButton.interactable = isAcidDilution && _flow != null && _flow.IsExperimentActive;
+            }
+            if (_safePourActionButton != null) _safePourActionButton.gameObject.SetActive(isAcidDilution);
+            if (_dangerPourActionButton != null) _dangerPourActionButton.gameObject.SetActive(isAcidDilution);
+            if (_safePourActionButton != null)
+                _safePourActionButton.interactable = step != null && action == "pour" && isAcidDilution &&
+                    step.requiredLiquidA == LiquidType.ConcentratedSulfuricAcid &&
+                    step.requiredLiquidB == LiquidType.Water;
+            if (_dangerPourActionButton != null)
+                _dangerPourActionButton.interactable = step != null && action == "pour" && isAcidDilution &&
+                    step.requiredLiquidA == LiquidType.ConcentratedSulfuricAcid &&
+                    step.requiredLiquidB == LiquidType.Water;
+        }
+
         private string BuildLiquidStatus()
         {
             LiquidContainer acid = FindContainerByType(LiquidType.ConcentratedSulfuricAcid);
@@ -1237,12 +1547,37 @@ namespace ChemistryLab.UI
 
         private static LiquidContainer FindContainerByType(LiquidType type)
         {
+            ExperimentFlowController flow = FindObjectOfType<ExperimentFlowController>();
+            string experimentId = flow != null && flow.CurrentExperiment != null
+                ? flow.CurrentExperiment.id
+                : string.Empty;
+            ChemistryLab.Stations.ChemVRStationRef station = string.IsNullOrEmpty(experimentId)
+                ? null
+                : ChemistryLab.Stations.ChemVRStationRef.FindStation(experimentId);
+            if (station != null)
+            {
+                LiquidContainer[] stationContainers = station.GetComponentsInChildren<LiquidContainer>(true);
+                for (int i = 0; i < stationContainers.Length; i++)
+                {
+                    LiquidContainer candidate = stationContainers[i];
+                    if (candidate != null && candidate.type == type &&
+                        candidate.gameObject.activeInHierarchy && candidate.volume > 0.01f)
+                        return candidate;
+                }
+            }
+
             LiquidContainer[] containers = FindObjectsOfType<LiquidContainer>(true);
+            LiquidContainer activeFallback = null;
             for (int i = 0; i < containers.Length; i++)
             {
-                if (containers[i] != null && containers[i].type == type) return containers[i];
+                LiquidContainer candidate = containers[i];
+                if (candidate == null || candidate.type != type) continue;
+                if (candidate.gameObject.activeInHierarchy && candidate.volume > 0.01f)
+                    return candidate;
+                if (activeFallback == null && candidate.gameObject.activeInHierarchy)
+                    activeFallback = candidate;
             }
-            return null;
+            return activeFallback;
         }
 
         #endregion
@@ -1276,8 +1611,30 @@ namespace ChemistryLab.UI
             _selectionVisible = true;
             FindObjectOfType<ChemVRExperimentStage>()?.SetSelectedExperiment(string.Empty);
             if (_desktopCamera != null && _hasMenuCameraPose)
+            {
                 _desktopCamera.transform.SetPositionAndRotation(_menuCameraPosition, _menuCameraRotation);
+                _desktopCamera.fieldOfView = _menuCameraFieldOfView;
+            }
             ApplyPanelVisibility();
+        }
+
+        private void OpenDefaultAcidDilution()
+        {
+            if (_flow == null || _flow.IsExperimentActive || _flow.availableExperiments == null) return;
+
+            for (int i = 0; i < _flow.availableExperiments.Length; i++)
+            {
+                ExperimentDefinition experiment = _flow.availableExperiments[i];
+                if (experiment == null || !string.Equals(experiment.id, "exp_acid_dilution", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                _pendingExperimentIndex = i;
+                _selectionVisible = false;
+                _panelsCollapsedByUser = false;
+                FindObjectOfType<ChemVRExperimentStage>()?.SetSelectedExperiment(experiment.id);
+                SnapToStation(experiment.id);
+                return;
+            }
         }
 
         private void SnapToStation(string experimentId)
@@ -1288,11 +1645,14 @@ namespace ChemistryLab.UI
             if (station == null || station.focusPoint == null) return;
 
             Vector3 focus = station.focusPoint.position;
+            bool acidDilution = string.Equals(experimentId, "exp_acid_dilution", StringComparison.OrdinalIgnoreCase);
             Vector3 forward = station.transform.forward;
             if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
-            Vector3 cameraPosition = focus + forward.normalized * 2.8f + Vector3.up * 1.25f;
+            Vector3 cameraPosition = focus + forward.normalized * (acidDilution ? 3.15f : 2.8f) +
+                Vector3.up * (acidDilution ? 1.12f : 1.25f);
             _desktopCamera.transform.SetPositionAndRotation(cameraPosition,
                 Quaternion.LookRotation(focus + Vector3.up * 0.12f - cameraPosition, Vector3.up));
+            _desktopCamera.fieldOfView = acidDilution ? 52f : _menuCameraFieldOfView;
             // 吸附到站点只设置初始观察角度，随后恢复自由观察。
             FindObjectOfType<DesktopMouseLabController>()?.SetCameraMotionLocked(false);
         }
@@ -1307,6 +1667,12 @@ namespace ChemistryLab.UI
             }
 
             _pendingExperimentIndex = index;
+            ExperimentDefinition experiment = _flow.availableExperiments[index];
+            if (experiment != null)
+            {
+                FindObjectOfType<ChemVRExperimentStage>()?.SetSelectedExperiment(experiment.id);
+                SnapToStation(experiment.id);
+            }
             SetStatus("实验已选择，请查看详情后开始");
             RefreshAll();
         }
@@ -1361,31 +1727,125 @@ namespace ChemistryLab.UI
             RefreshAll();
         }
 
+        private void OnSkipClicked()
+        {
+            if (!EnsureExperimentActive()) return;
+            if (_flow.CurrentLearningMode == LearningMode.Guided)
+            {
+                SetStatus("当前为引导模式，不能跳过步骤；点击“模式”可切换");
+                return;
+            }
+
+            _flow.SkipStep();
+            SetStatus("已跳过当前步骤，该步骤不计分");
+            RefreshAll();
+        }
+
+        private void OnModeClicked()
+        {
+            if (_flow == null) return;
+            LearningMode next = _flow.CurrentLearningMode switch
+            {
+                LearningMode.Guided => LearningMode.SemiAutonomous,
+                LearningMode.SemiAutonomous => LearningMode.FullyAutonomous,
+                _ => LearningMode.Guided
+            };
+            _flow.SetLearningMode(next);
+            SetStatus("已切换为" + GetLearningModeName(next) + "，请按当前步骤继续");
+            RefreshAll();
+        }
+
+        private static string GetLearningModeName(LearningMode mode)
+        {
+            return mode switch
+            {
+                LearningMode.Guided => "引导模式",
+                LearningMode.SemiAutonomous => "半自主模式",
+                LearningMode.FullyAutonomous => "全自主模式",
+                _ => "引导模式"
+            };
+        }
+
         private void OnInspectClicked()
         {
             if (!EnsureExperimentActive()) return;
+            ExperimentStepData step = _flow.GetCurrentStepData();
+            if (step == null || step.requiredAction != "inspect")
+            {
+                _flow.CheckAction("inspect", null, null);
+                return;
+            }
             _flow.CheckAction("inspect", null, null);
-            SetStatus("\u5df2\u5b8c\u6210\u68c0\u67e5\u6b65\u9aa4");
+            SetStatus("\u5df2\u5c1d\u8bd5\u5b8c\u6210\u68c0\u67e5\u6b65\u9aa4");
             RefreshAll();
         }
 
         private void OnStirClicked()
         {
             if (!EnsureExperimentActive()) return;
-            _flow.CheckAction("stir", null, null);
-            SetStatus("\u5df2\u5c1d\u8bd5\u5b8c\u6210\u6405\u62cc\u64cd\u4f5c");
+            ExperimentStepData step = _flow.GetCurrentStepData();
+            if (step == null || step.requiredAction != "stir")
+            {
+                _flow.CheckAction("stir", null, null);
+                return;
+            }
+
+            LiquidContainer target = step.requiredLiquidB.HasValue
+                ? FindContainerByType(step.requiredLiquidB.Value)
+                : FindContainerByType(LiquidType.DiluteSulfuricAcid);
+            StirringRod rod = FindCurrentStationComponent<StirringRod>();
+            if (rod != null && rod.TryDesktopStir(target))
+            {
+                SetStatus("已完成桌面搅拌演示，正在刷新散热效果");
+            }
+            else if (target != null)
+            {
+                target.OnStir(1.1f);
+                _flow.CheckAction("stir", null, target.type);
+                SetStatus("已完成桌面搅拌演示");
+            }
+            else
+            {
+                SetStatus("未找到可搅拌液体，请先完成前一步倒液");
+            }
             RefreshAll();
         }
 
         private void OnSafePourClicked()
         {
             if (!EnsureExperimentActive()) return;
+            if (_flow.CurrentExperiment == null || _flow.CurrentExperiment.id != "exp_acid_dilution")
+            {
+                SetStatus("安全倒液演示仅用于浓硫酸稀释；其他实验请使用“自动完成”或鼠标操作");
+                return;
+            }
+            ExperimentStepData step = _flow.GetCurrentStepData();
+            if (step == null || step.requiredAction != "pour" ||
+                !step.requiredLiquidA.HasValue || step.requiredLiquidA.Value != LiquidType.ConcentratedSulfuricAcid ||
+                !step.requiredLiquidB.HasValue || step.requiredLiquidB.Value != LiquidType.Water)
+            {
+                SetStatus("请先完成检查和量取蒸馏水，再演示“酸入水”");
+                return;
+            }
             StartCoroutine(RunPourDemoRoutine(true));
         }
 
         private void OnDangerPourClicked()
         {
             if (!EnsureExperimentActive()) return;
+            if (_flow.CurrentExperiment == null || _flow.CurrentExperiment.id != "exp_acid_dilution")
+            {
+                SetStatus("危险演示仅用于浓硫酸稀释，其他实验仍由原安全拦截控制");
+                return;
+            }
+            ExperimentStepData step = _flow.GetCurrentStepData();
+            if (step == null || step.requiredAction != "pour" ||
+                !step.requiredLiquidA.HasValue || step.requiredLiquidA.Value != LiquidType.ConcentratedSulfuricAcid ||
+                !step.requiredLiquidB.HasValue || step.requiredLiquidB.Value != LiquidType.Water)
+            {
+                SetStatus("请先完成检查和量取蒸馏水，再演示危险方向");
+                return;
+            }
             StartCoroutine(RunPourDemoRoutine(false));
         }
 
@@ -1402,25 +1862,181 @@ namespace ChemistryLab.UI
             }
             else if (step.requiredAction == "stir")
             {
-                _flow.CheckAction("stir", null, null);
-                SetStatus("\u5df2\u81ea\u52a8\u5b8c\u6210\u6405\u62cc");
+                OnStirClicked();
             }
             else if (step.requiredAction == "pour")
             {
                 LiquidType source = step.requiredLiquidA ?? LiquidType.Water;
-                LiquidType target = step.requiredLiquidB ?? LiquidType.None;
+                LiquidType target = ResolveDesktopTargetType(step);
                 SetStatus("\u6b63\u5728\u81ea\u52a8\u5012\u6db2...");
-                StartCoroutine(AutoPourStepRoutine(source, target));
+                StartCoroutine(AutoPourStepRoutine(source, target, step));
+            }
+            else if (step.requiredAction == "openDoor")
+            {
+                ChlorineFumeHood hood = FindObjectOfType<ChlorineFumeHood>();
+                if (hood != null)
+                {
+                    hood.ToggleDoor();
+                    SetStatus("正在打开通风橱，等待门到位...");
+                }
+                else
+                {
+                    // Some authored desktop scenes contain the fume-hood
+                    // geometry but not the optional interaction script. The
+                    // safety step itself is still real, so complete only this
+                    // non-dangerous preparation action and keep the later
+                    // chlorine pour behind its existing warning gate.
+                    _flow.CheckAction("openDoor", null, null);
+                    SetStatus("桌面演示已开启通风橱，接下来可装入高锰酸钾");
+                }
+            }
+            else if (step.requiredAction == "scoop")
+            {
+                Scoopable scoop = FindCurrentStationComponent<Scoopable>();
+                if (scoop != null && scoop.TryDesktopTransfer())
+                {
+                    SetStatus("已完成桌面加固体演示，继续下一步");
+                }
+                else
+                {
+                    // Keep the step usable in scenes that only author the
+                    // generator and reagent meshes. No liquid or danger state
+                    // is altered by this fallback.
+                    _flow.CheckAction("scoop", null, null);
+                    SetStatus("桌面演示已完成高锰酸钾装填");
+                }
+            }
+            else if (step.requiredAction == "pick")
+            {
+                if (step.isDangerous)
+                {
+                    TriggerDesktopSodiumDanger();
+                }
+                else
+                {
+                    SodiumBlock sodium = FindCurrentStationComponent<SodiumBlock>();
+                    if (sodium != null)
+                    {
+                        sodium.DesktopPick();
+                        SetStatus("已完成金属钠取用，下一步将先弹出危险确认");
+                    }
+                    else
+                    {
+                        _flow.CheckAction("pick", null, null);
+                        SetStatus("桌面演示已完成金属钠取用");
+                    }
+                }
             }
             RefreshAll();
         }
 
-        private IEnumerator AutoPourStepRoutine(LiquidType source, LiquidType target)
+        private void TriggerDesktopSodiumDanger()
         {
-            AutoPourDemo.PlayPour(source, target);
-            yield return new WaitForSecondsRealtime(2.2f);
-            SetStatus("\u81ea\u52a8\u5012\u6db2\u5b8c\u6210");
+            if (_dangerController == null)
+                SubscribeToDangerEvents();
+
+            if (_dangerController == null)
+            {
+                SetStatus("危险确认组件未就绪，已阻止金属钠入水");
+                return;
+            }
+
+            WaterTrough trough = FindCurrentStationComponent<WaterTrough>();
+            if (trough != null && trough.RequestDesktopDrop())
+            {
+                _pendingDesktopDangerAction = "water_trough";
+                SetStatus("已触发危险确认：确认后将播放钠与水反应");
+                return;
+            }
+
+            _pendingDesktopDangerAction = "pick";
+            _dangerController.TriggerDangerWarning(
+                DangerLevel.Critical,
+                "金属钠投入水中会剧烈放热并产生氢气。请确认防护罩已就位，并决定是否继续虚拟实验。",
+                FindCurrentStationPosition(),
+                "2Na + 2H2O → 2NaOH + H2↑ + 热量",
+                "sodium_water");
+            SetStatus("已触发危险确认：确认后才会投入金属钠");
+        }
+
+        private Vector3 FindCurrentStationPosition()
+        {
+            string experimentId = _flow != null && _flow.CurrentExperiment != null
+                ? _flow.CurrentExperiment.id
+                : string.Empty;
+            ChemistryLab.Stations.ChemVRStationRef station = string.IsNullOrEmpty(experimentId)
+                ? null
+                : ChemistryLab.Stations.ChemVRStationRef.FindStation(experimentId);
+            if (station != null && station.focusPoint != null)
+                return station.focusPoint.position;
+            return _desktopCamera != null ? _desktopCamera.transform.position : Vector3.zero;
+        }
+
+        private T FindCurrentStationComponent<T>() where T : Component
+        {
+            string experimentId = _flow != null && _flow.CurrentExperiment != null
+                ? _flow.CurrentExperiment.id
+                : string.Empty;
+            ChemistryLab.Stations.ChemVRStationRef station = string.IsNullOrEmpty(experimentId)
+                ? null
+                : ChemistryLab.Stations.ChemVRStationRef.FindStation(experimentId);
+            if (station != null)
+            {
+                T component = station.GetComponentInChildren<T>(true);
+                if (component != null) return component;
+            }
+            return FindObjectOfType<T>();
+        }
+
+        private IEnumerator AutoPourStepRoutine(LiquidType source, LiquidType target, ExperimentStepData step)
+        {
+            bool success = false;
+            bool finished = false;
+            bool hasSource = FindContainerByType(source) != null;
+            bool hasTarget = target == LiquidType.None || FindContainerByType(target) != null;
+
+            if (!hasSource || !hasTarget)
+            {
+                SetStatus("当前工位未找到匹配的试剂或接收器，步骤未计分；请检查工位器材并手动操作");
+                yield break;
+            }
+
+            yield return AutoPourDemo.PlayPourAndWait(source, target, result =>
+            {
+                success = result;
+                finished = true;
+            });
+            if (!finished || !success)
+            {
+                SetStatus("倒液未完成，请检查器材方向或处理安全弹窗");
+                RefreshAll();
+                yield break;
+            }
+
+            SetStatus("\u81ea\u52a8倒液完成");
             RefreshAll();
+        }
+
+        private LiquidType ResolveDesktopTargetType(ExperimentStepData step)
+        {
+            if (step == null) return LiquidType.None;
+            if (step.requiredLiquidB.HasValue && step.requiredLiquidB.Value != LiquidType.None)
+                return step.requiredLiquidB.Value;
+
+            // A few authored steps describe the receiver in prose rather than
+            // in requiredLiquidB. Resolve only those known workflows so the
+            // existing reaction, warning, and VFX paths still run.
+            string experimentId = _flow != null && _flow.CurrentExperiment != null
+                ? _flow.CurrentExperiment.id
+                : string.Empty;
+            if (experimentId == "exp_neutralization" &&
+                step.requiredLiquidA == LiquidType.Phenolphthalein)
+                return LiquidType.SodiumHydroxide;
+            if (experimentId == "exp_chlorine_preparation" &&
+                step.requiredLiquidA == LiquidType.HydrochloricAcid)
+                return LiquidType.PotassiumPermanganate;
+
+            return LiquidType.None;
         }
 
 
@@ -1435,21 +2051,14 @@ namespace ChemistryLab.UI
         {
             if (_flow == null) return false;
             if (_flow.IsExperimentActive) return true;
-            if (_flow.availableExperiments == null || _flow.availableExperiments.Length == 0) return false;
-            SelectExperiment(0);
-            return _flow.IsExperimentActive;
+            SetStatus("请先选择实验并点击“开始实验”");
+            return false;
         }
 
         private IEnumerator RunPourDemoRoutine(bool acidIntoWater)
         {
             if (acidIntoWater)
             {
-                while (_flow != null && _flow.IsExperimentActive && _flow.CurrentStepIndex >= 0 && _flow.CurrentStepIndex < 2)
-                {
-                    _flow.CompleteCurrentStep(100f);
-                    yield return new WaitForSecondsRealtime(0.12f);
-                }
-                if (_flow != null) _flow.CheckAction("pour", LiquidType.ConcentratedSulfuricAcid, LiquidType.Water);
                 AutoPourDemo.PlaySafeAcidIntoWater();
             }
             else
@@ -1466,6 +2075,21 @@ namespace ChemistryLab.UI
         {
             _statusMessage = message ?? "";
             if (_statusText != null) _statusText.text = _statusMessage;
+            if (_statusTitleText != null) _statusTitleText.text = "实验反馈";
+        }
+
+        public void ShowMentorStatus(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            _statusMessage = message.Trim();
+            if (_statusTitleText != null) _statusTitleText.text = "小蓝导师";
+            if (_statusText != null) _statusText.text = _statusMessage;
+        }
+
+        public void ShowExternalMessage(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            SetStatus(message.Trim());
         }
 
         #endregion

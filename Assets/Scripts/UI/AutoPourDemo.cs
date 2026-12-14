@@ -38,6 +38,8 @@ namespace ChemistryLab.UI
         private Color _dangerAfterglowBaseColor;
         private LiquidContainer _experimentReceiver;
         private string _receiverExperimentId = string.Empty;
+        private LiquidContainer _captureWaterContainer;
+        private LiquidContainer _captureAcidContainer;
 
         private const string ShowcaseWaterContainerName = "Water Beaker";
         private const string ShowcaseAcidContainerName = "Acid Beaker";
@@ -191,6 +193,8 @@ namespace ChemistryLab.UI
             _dangerExperienceApproved = false;
             _experimentReceiver = null;
             _receiverExperimentId = string.Empty;
+            _captureWaterContainer = null;
+            _captureAcidContainer = null;
             _pourSucceeded = false;
             _lastPourSucceeded = false;
         }
@@ -310,7 +314,7 @@ namespace ChemistryLab.UI
             LiquidContainer source = FindContainerForType(sourceType);
             LiquidContainer target = targetType == LiquidType.None
                 ? FindSafeTargetForPour(source, sourceType)
-                : FindContainerForType(targetType);
+                : FindContainerForType(targetType, source);
 
             if (source == null || target == null || source == target)
             {
@@ -329,11 +333,19 @@ namespace ChemistryLab.UI
                 : targetType == LiquidType.ConcentratedSulfuricAcid ? 120f
                 : Mathf.Clamp(target.volume > 0.01f ? target.volume : 200f, 80f, 320f);
 
-            PrepareDemoContainer(source, sourceType, desiredSourceVolume);
+            bool observationPour = target.GetComponent<StationObservationVessel>() != null;
+            if (!observationPour)
+                PrepareDemoContainer(source, sourceType, desiredSourceVolume);
             // Each scripted pass restores the receiver to its designated role.
             // Without this, the safe pass leaves Water Beaker as dilute acid and
             // the later danger pass cannot reproduce the intended reaction.
-            PrepareDemoContainer(target, targetType == LiquidType.None ? target.type : targetType, desiredTargetVolume);
+            if (!observationPour)
+                PrepareDemoContainer(target, targetType == LiquidType.None ? target.type : targetType, desiredTargetVolume);
+            // Remember the receiving vessel across a multi-step desktop
+            // workflow. This keeps the next reagent going into the vessel
+            // just filled, instead of selecting a similarly typed stock
+            // bottle elsewhere in the scene.
+            _experimentReceiver = target;
 
             if (source.volume <= 0.01f)
             {
@@ -351,7 +363,12 @@ namespace ChemistryLab.UI
             // that distinguishes the safe and dangerous dilution paths.
             ReactionResult plannedReaction = ChemicalReaction.GetReactionResult(targetInitialType, sourceType);
             bool isAcknowledgedDangerDemo = approvalForThisPour && plannedReaction != null && plannedReaction.isDangerous;
-            float volumeToPour = Mathf.Min(source.volume, 130f);
+            float volumeToPour = observationPour
+                ? Mathf.Min(source.volume,
+                    Mathf.Max(0f, target.maxVolume - target.volume),
+                    target.maxVolume * (sourceType == LiquidType.Phenolphthalein ? 0.012f : 0.21f))
+                : Mathf.Min(source.volume, 130f);
+            if (volumeToPour <= 0.01f) yield break;
 
             List<RigidbodyState> frozen = FreezeObjects(source.gameObject, target.gameObject);
             _activeFrozenObjects = frozen;
@@ -393,6 +410,14 @@ namespace ChemistryLab.UI
             {
                 UpdateStreamVisual(stream, GetPourNozzlePosition(pourer), GetTargetSurfacePosition(target));
                 float amount = Mathf.Min(pourRate * Time.unscaledDeltaTime, volumeToPour - poured);
+                if (observationPour)
+                {
+                    // A scripted pour is one dose. Commit it after the animation
+                    // so later frames cannot wash out its first reaction.
+                    poured += amount;
+                    yield return null;
+                    continue;
+                }
                 float removed = source.RemoveLiquid(amount);
                 if (removed <= 0f) break;
 
@@ -403,6 +428,11 @@ namespace ChemistryLab.UI
                 target.AddLiquid(sourceType, removed, sourceColor, isAcknowledgedDangerDemo);
                 poured += removed;
                 yield return null;
+            }
+            if (observationPour)
+            {
+                poured = source.RemoveLiquid(poured);
+                if (poured > 0.01f) target.AddLiquid(sourceType, poured, sourceColor, isAcknowledgedDangerDemo);
             }
 
             DestroyStreamVisual(stream);
@@ -459,8 +489,12 @@ namespace ChemistryLab.UI
             var vrUi = ServiceLocator.Get<VRWorldSpaceUI>();
             vrUi?.ShowInfo(reactionTitle, reactionMessage, reactionEquation);
 
-            SpawnBurst(target.transform.position + Vector3.up * 0.18f, new Color(1f, 0.55f, 0.05f, 1f), isAcknowledgedDangerDemo ? 1.35f : 1f);
-            SpawnBurst(target.transform.position + Vector3.up * 0.34f, new Color(1f, 0.78f, 0.15f, 1f), isAcknowledgedDangerDemo ? 1.2f : 0.85f);
+            bool legacyShowcase = IsCaptureRun();
+            if (legacyShowcase)
+            {
+                SpawnBurst(target.transform.position + Vector3.up * 0.18f, new Color(1f, 0.55f, 0.05f, 1f), isAcknowledgedDangerDemo ? 1.35f : 1f);
+                SpawnBurst(target.transform.position + Vector3.up * 0.34f, new Color(1f, 0.78f, 0.15f, 1f), isAcknowledgedDangerDemo ? 1.2f : 0.85f);
+            }
             bool showDangerConsequence = reaction != null && reaction.isDangerous && isAcknowledgedDangerDemo;
             if (showDangerConsequence)
             {
@@ -488,12 +522,12 @@ namespace ChemistryLab.UI
                 StartCoroutine(DangerAfterglowRoutine(target, 2.9f));
                 OnDangerConsequenceVisualStarted?.Invoke();
             }
-            else if (reaction != null && reaction.temperatureChange > 0f)
+            else if (legacyShowcase && reaction != null && reaction.temperatureChange > 0f)
             {
                 CreateSteamEffect(target.transform.position + Vector3.up * 0.18f, 1.25f, new Color(0.92f, 0.96f, 1f, 0.46f));
             }
 
-            if (!showDangerConsequence)
+            if (legacyShowcase && !showDangerConsequence)
                 StartCoroutine(FlashTarget(target, targetInitialType == LiquidType.Water && sourceType == LiquidType.ConcentratedSulfuricAcid));
             _pourSucceeded = true;
         }
@@ -611,7 +645,6 @@ namespace ChemistryLab.UI
         {
             if (renderer == null) return;
             Shader shader = Shader.Find("Standard");
-            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Diffuse");
             if (shader == null) return;
 
@@ -721,7 +754,6 @@ namespace ChemistryLab.UI
             if (renderer != null)
             {
                 Shader shader = Shader.Find("Standard");
-                if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
                 if (shader == null) shader = Shader.Find("Diffuse");
                 if (shader != null)
                 {
@@ -812,14 +844,22 @@ namespace ChemistryLab.UI
             }
         }
 
-        private LiquidContainer FindContainerForType(LiquidType liquidType)
+        private LiquidContainer FindContainerForType(LiquidType liquidType, LiquidContainer source = null)
         {
-            if (_experimentReceiver != null && _experimentReceiver.gameObject.activeInHierarchy &&
+            if (IsCaptureRun())
+            {
+                LiquidContainer captureMatch = FindCaptureContainerForType(liquidType);
+                if (captureMatch != null) return captureMatch;
+            }
+
+            // Resolve the active experiment first so a receiver cached during
+            // the previous experiment cannot leak into the next station.
+            Transform stationRoot = FindCurrentExperimentStationRoot();
+            if (_experimentReceiver != null && _experimentReceiver != source && _experimentReceiver.gameObject.activeInHierarchy &&
                 _experimentReceiver.type == liquidType)
                 return _experimentReceiver;
 
-            Transform stationRoot = FindCurrentExperimentStationRoot();
-            LiquidContainer stationMatch = FindBestContainerInRoot(stationRoot, liquidType, null);
+            LiquidContainer stationMatch = FindBestContainerInRoot(stationRoot, liquidType, source);
             if (stationMatch != null) return stationMatch;
 
             string preferredName = liquidType == LiquidType.Water ? ShowcaseWaterContainerName :
@@ -846,6 +886,48 @@ namespace ChemistryLab.UI
                 if (fallback == null && container.volume > 0.01f) fallback = container;
             }
             return fallback;
+        }
+
+        private LiquidContainer FindCaptureContainerForType(LiquidType liquidType)
+        {
+            bool isWater = liquidType == LiquidType.Water;
+            if (!isWater && liquidType != LiquidType.ConcentratedSulfuricAcid) return null;
+
+            LiquidContainer cached = isWater ? _captureWaterContainer : _captureAcidContainer;
+            if (cached != null && cached.gameObject.activeInHierarchy) return cached;
+
+            string preferredName = isWater ? "Reagent_Water" : "Reagent_ConcentratedSulfuricAcid";
+            GameObject preferredObject = GameObject.Find(preferredName);
+            LiquidContainer preferred = preferredObject != null
+                ? preferredObject.GetComponentInChildren<LiquidContainer>(true)
+                : null;
+            if (preferred != null)
+            {
+                if (isWater) _captureWaterContainer = preferred;
+                else _captureAcidContainer = preferred;
+                return preferred;
+            }
+
+            LiquidContainer[] containers = Object.FindObjectsOfType<LiquidContainer>(true);
+            for (int i = 0; i < containers.Length; i++)
+            {
+                LiquidContainer candidate = containers[i];
+                if (candidate == null || !candidate.gameObject.activeInHierarchy ||
+                    candidate.type != liquidType) continue;
+                if (isWater) _captureWaterContainer = candidate;
+                else _captureAcidContainer = candidate;
+                return candidate;
+            }
+            return null;
+        }
+
+        private static bool IsCaptureRun()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], "-chemvr-capture", System.StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
         }
 
         private Transform FindCurrentExperimentStationRoot()
@@ -883,6 +965,8 @@ namespace ChemistryLab.UI
                 float score = (type == LiquidType.None && exclude != null
                     ? Vector3.Distance(candidate.transform.position, exclude.transform.position)
                     : (candidate.volume > 0.01f ? 0f : 10f));
+                if (exclude != null && candidate.GetComponent<StationObservationVessel>() != null)
+                    score -= 100f;
                 if (score < bestScore)
                 {
                     best = candidate;
@@ -1013,24 +1097,30 @@ namespace ChemistryLab.UI
 
         private static void SpawnBurst(Vector3 position, Color color, float intensity = 1f)
         {
+            float scale = Mathf.Clamp(intensity, 0.6f, 1.45f);
             var burstObject = new GameObject("ReactionBurst");
             burstObject.transform.position = position;
 
             var particles = burstObject.AddComponent<ParticleSystem>();
             var main = particles.main;
-            main.startLifetime = 0.58f * Mathf.Clamp(intensity, 0.6f, 1.45f);
-            main.startSpeed = 0.42f * Mathf.Clamp(intensity, 0.6f, 1.45f);
-            main.startSize = 0.032f * Mathf.Clamp(intensity, 0.6f, 1.45f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.46f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.16f * scale, 0.34f * scale);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.016f * scale, 0.030f * scale);
             main.startColor = color;
+            main.maxParticles = 24;
             main.loop = false;
             main.playOnAwake = false;
 
             var emission = particles.emission;
-            emission.rateOverTime = 34f * Mathf.Clamp(intensity, 0.6f, 1.45f);
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[]
+            {
+                new ParticleSystem.Burst(0f, (short)Mathf.Clamp(Mathf.RoundToInt(10f * scale), 6, 16))
+            });
 
             var shape = particles.shape;
             shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 0.08f;
+            shape.radius = 0.035f;
 
             ParticleSystemRenderer particleRenderer = particles.GetComponent<ParticleSystemRenderer>();
             if (particleRenderer != null)
@@ -1038,12 +1128,12 @@ namespace ChemistryLab.UI
                 particleRenderer.renderMode = ParticleSystemRenderMode.Billboard;
                 Shader particleShader = Shader.Find("Sprites/Default");
                 if (particleShader == null) particleShader = Shader.Find("Legacy Shaders/Particles/Alpha Blended");
-            if (particleShader != null)
+                if (particleShader != null)
                     particleRenderer.sharedMaterial = CreateSoftParticleMaterial(particleShader, color);
             }
 
             particles.Play();
-            Object.Destroy(burstObject, 1.6f);
+            Object.Destroy(burstObject, 1.2f);
         }
 
         private static void CreateSteamEffect(Vector3 position, float duration, Color color, bool sustainedDangerSteam = false, Transform parent = null)
@@ -1062,10 +1152,10 @@ namespace ChemistryLab.UI
                 ? new ParticleSystem.MinMaxCurve(0.20f, 0.46f)
                 : new ParticleSystem.MinMaxCurve(0.18f, 0.42f);
             main.startSize = sustainedDangerSteam
-                ? new ParticleSystem.MinMaxCurve(0.075f, 0.15f)
+                ? new ParticleSystem.MinMaxCurve(0.04f, 0.085f)
                 : new ParticleSystem.MinMaxCurve(0.05f, 0.11f);
             main.startColor = color;
-            main.maxParticles = sustainedDangerSteam ? 220 : 160;
+            main.maxParticles = sustainedDangerSteam ? 120 : 100;
             var emission = particles.emission;
             emission.rateOverTime = 0f;
             if (sustainedDangerSteam)
@@ -1074,10 +1164,10 @@ namespace ChemistryLab.UI
                 // legible in a desktop mirror for roughly three seconds.
                 emission.SetBursts(new[]
                 {
-                    new ParticleSystem.Burst(0f, 34),
-                    new ParticleSystem.Burst(0.48f, 22),
-                    new ParticleSystem.Burst(0.96f, 20),
-                    new ParticleSystem.Burst(1.44f, 16)
+                    new ParticleSystem.Burst(0f, 18),
+                    new ParticleSystem.Burst(0.48f, 12),
+                    new ParticleSystem.Burst(0.96f, 10),
+                    new ParticleSystem.Burst(1.44f, 8)
                 });
             }
             else
@@ -1086,8 +1176,8 @@ namespace ChemistryLab.UI
             }
             var shape = particles.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = sustainedDangerSteam ? 28f : 24f;
-            shape.radius = sustainedDangerSteam ? 0.18f : 0.14f;
+            shape.angle = sustainedDangerSteam ? 18f : 24f;
+            shape.radius = sustainedDangerSteam ? 0.12f : 0.14f;
             var velocity = particles.velocityOverLifetime;
             velocity.enabled = false;
             var upwardVelocity = sustainedDangerSteam
@@ -1102,7 +1192,7 @@ namespace ChemistryLab.UI
                 var sizeOverLifetime = particles.sizeOverLifetime;
                 sizeOverLifetime.enabled = true;
                 sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f,
-                    new AnimationCurve(new Keyframe(0f, 0.72f), new Keyframe(0.45f, 1.08f), new Keyframe(1f, 1.55f)));
+                    new AnimationCurve(new Keyframe(0f, 0.55f), new Keyframe(0.45f, 0.82f), new Keyframe(1f, 1.15f)));
 
                 var colorOverLifetime = particles.colorOverLifetime;
                 colorOverLifetime.enabled = true;
@@ -1264,7 +1354,7 @@ namespace ChemistryLab.UI
                 elapsed += Time.unscaledDeltaTime;
                 float t = Mathf.Clamp01(elapsed / safeDuration);
                 float envelope = t < 0.58f ? 1f : Mathf.SmoothStep(1f, 0f, (t - 0.58f) / 0.42f);
-                float flicker = 0.72f + Mathf.Sin(elapsed * 12f) * 0.14f;
+                float flicker = 0.86f + Mathf.Sin(elapsed * 2.2f) * 0.08f;
                 target.liquidColor = Color.Lerp(baseColor, hotColor, envelope * flicker);
                 target.UpdateVisuals();
 

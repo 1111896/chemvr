@@ -261,9 +261,15 @@ public class VRApiController {
 
         if (text.isEmpty()) {
             Map<String, Object> emptyResponse = new java.util.HashMap<>();
+            emptyResponse.put("status", "EMPTY_AUDIO");
             emptyResponse.put("text", "");
             emptyResponse.put("confidence", 0.0);
             emptyResponse.put("language", "zh-CN");
+            emptyResponse.put("commandType", "none");
+            emptyResponse.put("isQuestion", false);
+            emptyResponse.put("isDanger", false);
+            emptyResponse.put("dangerLevel", 0);
+            emptyResponse.put("answer", "");
             emptyResponse.put("experimentId", experimentId);
             emptyResponse.put("runId", runId);
             emptyResponse.put("message", "未检测到语音内容");
@@ -278,10 +284,16 @@ public class VRApiController {
         response.put("text", text);
         response.put("confidence", 0.85);
         response.put("language", "zh-CN");
+        response.put("status", "COMPLETED");
         response.put("experimentId", experimentId);
         response.put("runId", runId);
         response.put("isDanger", danger != null);
         response.put("isQuestion", isQuestion);
+        response.put("commandType", voiceCommandType(text));
+        response.put("dangerLevel", danger != null ? danger.getLevel() : 0);
+        response.put("dangerWarning", danger != null ? monitorService.getWarning(danger) : "");
+        response.put("answer", "");
+        response.put("message", "");
 
         if (danger != null) {
             response.put("dangerWarning", monitorService.getWarning(danger));
@@ -360,12 +372,13 @@ public class VRApiController {
             @RequestParam(value = "sampleRate", defaultValue = "16000") int sampleRate,
             @RequestParam(value = "studentId", defaultValue = "unknown") String studentId,
             @RequestParam(value = "experimentId", defaultValue = "") String experimentId,
-            @RequestParam(value = "runId", defaultValue = "") String runId) {
+            @RequestParam(value = "runId", defaultValue = "") String runId,
+            @RequestParam(value = "deferAnswer", defaultValue = "false") boolean deferAnswer) {
         validateAudio(audioFile);
         try {
             byte[] audioData = audioFile.getBytes();
             Map<String, Object> result = mutableCopy(voskSpeechService.recognizeAudio(audioData, sampleRate, studentId));
-            enrichRecognizedSpeech(result, studentId, experimentId, runId, "vosk");
+            enrichRecognizedSpeech(result, studentId, experimentId, runId, "vosk", deferAnswer);
 
             return ResponseEntity.ok(result);
         } catch (Exception e) {
@@ -383,6 +396,7 @@ public class VRApiController {
         String experimentId = textValue(body.get("experimentId"), "");
 
         Map<String, Object> result = mutableCopy(voskSpeechService.startStreamingSession(sessionId, sampleRate));
+        ensureSpeechFields(result);
         result.put("studentId", studentId);
         result.put("experimentId", experimentId);
         result.put("runId", runId);
@@ -400,6 +414,7 @@ public class VRApiController {
         try {
             byte[] chunkData = audioChunk.getBytes();
             Map<String, Object> result = mutableCopy(voskSpeechService.processStreamingChunk(sessionId, chunkData));
+            ensureSpeechFields(result);
             result.put("studentId", studentId);
             result.put("experimentId", experimentId);
             result.put("runId", runId);
@@ -417,7 +432,8 @@ public class VRApiController {
         String experimentId = textValue(body.get("experimentId"), "");
         String runId = textValue(body.get("runId"), "");
         Map<String, Object> result = mutableCopy(voskSpeechService.endStreamingSession(sessionId));
-        enrichRecognizedSpeech(result, studentId, experimentId, runId, "vosk_stream");
+        enrichRecognizedSpeech(result, studentId, experimentId, runId, "vosk_stream",
+                Boolean.TRUE.equals(body.get("deferAnswer")));
 
         return ResponseEntity.ok(result);
     }
@@ -575,6 +591,17 @@ public class VRApiController {
         return source == null ? new java.util.HashMap<>() : new java.util.HashMap<>(source);
     }
 
+    private void ensureSpeechFields(Map<String, Object> result) {
+        result.putIfAbsent("status", "ERROR");
+        result.putIfAbsent("text", "");
+        result.putIfAbsent("confidence", 0.0);
+        result.putIfAbsent("commandType", "none");
+        result.putIfAbsent("isQuestion", false);
+        result.putIfAbsent("isDanger", false);
+        result.putIfAbsent("dangerLevel", 0);
+        result.putIfAbsent("answer", "");
+    }
+
     private Map<String, Object> speechError(String message, String sessionId,
                                              String studentId, String experimentId, String runId) {
         Map<String, Object> error = new java.util.HashMap<>();
@@ -582,6 +609,11 @@ public class VRApiController {
         error.put("sessionId", sessionId == null ? "" : sessionId);
         error.put("text", "");
         error.put("confidence", 0.0);
+        error.put("commandType", "none");
+        error.put("isQuestion", false);
+        error.put("isDanger", false);
+        error.put("dangerLevel", 0);
+        error.put("answer", "");
         error.put("engine", "vosk");
         error.put("message", message == null ? "语音识别失败" : message);
         error.put("studentId", studentId);
@@ -590,23 +622,43 @@ public class VRApiController {
         return error;
     }
 
+    private String voiceCommandType(String text) {
+        if (text == null || text.isBlank()) return "none";
+        if (containsAny(text, "确认", "是的", "确定", "好的", "同意", "执行")) return "confirm";
+        if (containsAny(text, "取消", "停止", "不要", "放弃", "算了", "拒绝")) return "cancel";
+        if (containsAny(text, "下一步", "继续实验", "下一个", "前进")) return "next_step";
+        if (containsAny(text, "上一步", "返回", "上一个", "后退")) return "previous_step";
+        if (containsAny(text, "重复", "再说一遍", "再讲一次")) return "repeat";
+        if (containsAny(text, "帮助", "帮忙", "怎么操作", "提示", "指引")) return "help";
+        if (containsAny(text, "重置", "重新开始", "重来", "重做")) return "restart";
+        if (containsAny(text, "暂停", "等一下", "停一下")) return "pause";
+        if (containsAny(text, "恢复", "开始")) return "resume";
+        return "none";
+    }
+
+    private boolean containsAny(String text, String... keywords) {
+        for (String keyword : keywords) {
+            if (text.contains(keyword)) return true;
+        }
+        return false;
+    }
+
     private void enrichRecognizedSpeech(Map<String, Object> result, String studentId,
-                                        String experimentId, String runId, String source) {
+                                        String experimentId, String runId, String source, boolean deferAnswer) {
+        ensureSpeechFields(result);
         result.put("studentId", studentId);
         result.put("experimentId", experimentId);
         result.put("runId", runId);
-        result.putIfAbsent("text", "");
-        result.putIfAbsent("confidence", 0.0);
         result.putIfAbsent("engine", "vosk");
 
         if (!"COMPLETED".equals(result.get("status"))) return;
         String text = textValue(result.get("text"), "");
         if (text.isEmpty()) return;
 
-        DangerOperation danger = monitorService.detectDanger(text);
         boolean isQuestion = Boolean.TRUE.equals(result.get("isQuestion")) ||
                 text.contains("？") || text.contains("?") || text.contains("什么") ||
                 text.contains("为什么") || text.contains("怎么") || text.contains("如何");
+        DangerOperation danger = isQuestion ? null : monitorService.detectDanger(text);
         result.put("isDanger", danger != null);
         result.put("isQuestion", isQuestion);
 
@@ -616,6 +668,10 @@ public class VRApiController {
         }
 
         if (!isQuestion) return;
+        if (deferAnswer) {
+            result.put("answerDeferred", true);
+            return;
+        }
         QARequest qaReq = new QARequest(studentId, text, "语音提问");
         qaReq.setExperimentId(experimentId);
         qaReq.setRunId(runId);
@@ -660,13 +716,11 @@ public class VRApiController {
     @GetMapping("/system/status")
     public ResponseEntity<Map<String, Object>> getSystemStatus() {
         Map<String, Object> status = new java.util.HashMap<>();
+        Map<String, Object> qaStatus = smartQAService.getEngineStatus();
         status.put("speech", voskSpeechService.getStatus());
         status.put("vision", openCVVisionService.getStatus());
-        status.put("qa", Map.of(
-            "engine", "offline-knowledge-base",
-            "knowledgeBaseSize", smartQAService.getKnowledgeBaseSize()
-        ));
-        status.put("allOffline", true);
+        status.put("qa", qaStatus);
+        status.put("allOffline", !Boolean.TRUE.equals(qaStatus.get("llmEnabled")));
         status.put("networkRequired", false);
         return ResponseEntity.ok(status);
     }

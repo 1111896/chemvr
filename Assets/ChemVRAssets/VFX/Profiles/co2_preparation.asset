@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   reactionId: co2_preparation
   title: co2_preparation
-  chartProfile: temperature
+  chartProfile: gas_flow
   vfxPrefab: {fileID: 5745851684892004376, guid: 7fe3477b54249998caef7f4b4c131ac3, type: 3}
   duration: -1
   primaryColor: {r: 0.95, g: 0.95, b: 0.95, a: 1}

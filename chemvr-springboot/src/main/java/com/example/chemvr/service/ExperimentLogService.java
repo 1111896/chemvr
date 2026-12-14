@@ -157,7 +157,12 @@ public class ExperimentLogService {
             if (recent == null) recent = Collections.emptyList();
 
             Optional<ExperimentLogEntity> candidate = recent.stream()
+                    // Legacy callbacks have no run id; never let them rewrite
+                    // evidence from a named run returned by the broader query.
+                    .filter(log -> normalizeRunId(log.getRunId()).equals(normalizedRunId))
                     .filter(log -> !DANGER_REPORT.equalsIgnoreCase(nullToEmpty(log.getOperationType())))
+                    .filter(log -> !DANGER_EXECUTION.equalsIgnoreCase(nullToEmpty(log.getOperationType())))
+                    .filter(log -> log.getStudentProceeded() == null)
                     .filter(log -> matchesDanger(log, canonicalDangerType, correlationLevel))
                     .findFirst();
             if (candidate.isPresent()) {

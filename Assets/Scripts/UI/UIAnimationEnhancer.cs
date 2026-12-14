@@ -1,20 +1,21 @@
-using UnityEngine;
-using UnityEngine.UI;
-using TMPro;
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace ChemistryLab.UI
 {
     /// <summary>
-    /// UI动画增强器：为所有UI面板添加淡入淡出、按钮悬停缩放、
-    /// 步骤切换滑动动画、数字滚动效果、进度条平滑过渡。
-    /// 纯视觉层，不影响UI功能。
+    /// Optional visual-only UI animation pass. It never takes ownership of
+    /// CanvasGroups already controlled by authored UI components.
     /// </summary>
     public class UIAnimationEnhancer : MonoBehaviour
     {
         private static UIAnimationEnhancer _instance;
         private readonly List<CanvasGroup> _animatedPanels = new List<CanvasGroup>();
+        private readonly HashSet<int> _typewriterStarted = new HashSet<int>();
         private bool _enhanced;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -22,7 +23,7 @@ namespace ChemistryLab.UI
         {
             if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             if (_instance != null || FindObjectOfType<UIAnimationEnhancer>() != null) return;
-            var go = new GameObject("UIAnimationEnhancer");
+            GameObject go = new GameObject("UIAnimationEnhancer");
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<UIAnimationEnhancer>();
             _instance.Invoke(nameof(EnhanceAll), 1.5f);
@@ -36,83 +37,108 @@ namespace ChemistryLab.UI
 
             int panelCount = 0;
             int buttonCount = 0;
-
-            // 为所有Canvas添加CanvasGroup（用于淡入淡出）
-            foreach (var canvas in FindObjectsOfType<Canvas>(true))
+            Canvas[] canvases = FindObjectsOfType<Canvas>(true);
+            for (int i = 0; i < canvases.Length; i++)
             {
-                if (canvas == null) continue;
-                var cg = canvas.GetComponent<CanvasGroup>();
-                if (cg == null)
+                Canvas canvas = canvases[i];
+                if (canvas == null || IsExternallyControlled(canvas.transform)) continue;
+                if (canvas.GetComponent<CanvasGroup>() != null) continue;
+
+                CanvasGroup group = canvas.gameObject.AddComponent<CanvasGroup>();
+                group.alpha = 0f;
+                _animatedPanels.Add(group);
+                StartCoroutine(FadeInPanel(group, 0.5f));
+                panelCount++;
+            }
+
+            Button[] buttons = FindObjectsOfType<Button>(true);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                UISemantic semantic = buttons[i].GetComponent<UISemantic>();
+                if (semantic == null || semantic.enableHoverScale)
                 {
-                    cg = canvas.gameObject.AddComponent<CanvasGroup>();
-                    cg.alpha = 0f;
-                    StartCoroutine(FadeInPanel(cg, 0.5f));
-                    _animatedPanels.Add(cg);
-                    panelCount++;
+                    EnhanceButton(buttons[i]);
+                    buttonCount++;
                 }
             }
 
-            // 为所有按钮添加悬停动效
-            foreach (var button in FindObjectsOfType<Button>(true))
+            TMP_Text[] texts = FindObjectsOfType<TMP_Text>(true);
+            for (int i = 0; i < texts.Length; i++)
             {
-                if (button == null) continue;
-                EnhanceButton(button);
-                buttonCount++;
-            }
-
-            // 为所有TMP_Text添加打字机效果（仅标题）
-            foreach (var text in FindObjectsOfType<TMP_Text>(true))
-            {
-                if (text == null) continue;
-                if (text.name.ToLower().Contains("title") || text.name.ToLower().Contains("标题"))
-                {
+                TMP_Text text = texts[i];
+                UISemantic semantic = text != null ? text.GetComponent<UISemantic>() : null;
+                if (text == null || semantic == null || !semantic.enableTypewriter) continue;
+                if (_typewriterStarted.Add(text.GetInstanceID()))
                     StartCoroutine(TypewriterEffect(text));
-                }
             }
 
             Debug.Log($"[ChemVR][UI动画] 已增强 {panelCount} 个面板、{buttonCount} 个按钮");
         }
 
+        private static bool IsExternallyControlled(Transform canvasTransform)
+        {
+            return canvasTransform.GetComponentInParent<VRHandMenu>() != null ||
+                   canvasTransform.GetComponentInParent<VRWorldSpaceUI>() != null;
+        }
+
         private void EnhanceButton(Button button)
         {
-            var animator = button.gameObject.AddComponent<ButtonHoverAnimator>();
+            ButtonHoverAnimator animator = button.GetComponent<ButtonHoverAnimator>();
+            if (animator == null) animator = button.gameObject.AddComponent<ButtonHoverAnimator>();
             animator.normalScale = Vector3.one;
-            animator.hoverScale = new Vector3(1.08f, 1.08f, 1.08f);
+            animator.hoverScale = new Vector3(1.05f, 1.05f, 1.05f);
             animator.pressScale = new Vector3(0.95f, 0.95f, 0.95f);
             animator.transitionSpeed = 8f;
         }
 
-        private IEnumerator FadeInPanel(CanvasGroup cg, float duration)
+        private IEnumerator FadeInPanel(CanvasGroup group, float duration)
         {
             float timer = 0f;
             while (timer < duration)
             {
                 timer += Time.unscaledDeltaTime;
-                if (cg != null) cg.alpha = timer / duration;
+                if (group != null) group.alpha = Mathf.Clamp01(timer / duration);
                 yield return null;
             }
-            if (cg != null) cg.alpha = 1f;
+            if (group != null) group.alpha = 1f;
         }
 
         private IEnumerator TypewriterEffect(TMP_Text text)
         {
-            if (text == null) yield break;
-            string fullText = text.text;
-            text.text = "";
+            if (text == null || string.IsNullOrEmpty(text.text)) yield break;
+            string original = text.text;
+            text.ForceMeshUpdate();
+            int characterCount = text.textInfo.characterCount;
+            if (characterCount <= 0) yield break;
 
-            for (int i = 0; i < fullText.Length; i++)
+            text.maxVisibleCharacters = 0;
+            for (int i = 1; i <= characterCount; i++)
             {
-                text.text = fullText.Substring(0, i + 1);
+                if (text == null) yield break;
+                if (text.text != original)
+                {
+                    text.maxVisibleCharacters = int.MaxValue;
+                    yield break;
+                }
+                text.maxVisibleCharacters = i;
                 yield return new WaitForSecondsRealtime(0.03f);
             }
+
+            if (text != null && text.text == original)
+                text.maxVisibleCharacters = int.MaxValue;
         }
 
-        /// <summary>面板切换动画：淡出当前面板，淡入新面板</summary>
+        /// <summary>面板切换动画：淡出当前面板，淡入新面板。</summary>
         public static IEnumerator SwitchPanel(GameObject from, GameObject to, float duration = 0.3f)
         {
-            if (from != null)
+            if (from != null && IsExternallyControlled(from.transform))
             {
-                var cgFrom = from.GetComponent<CanvasGroup>();
+                from.SetActive(false);
+            }
+            else if (from != null)
+            {
+                CanvasGroup cgFrom = from.GetComponent<CanvasGroup>();
                 if (cgFrom == null) cgFrom = from.AddComponent<CanvasGroup>();
                 float timer = 0f;
                 while (timer < duration)
@@ -125,10 +151,14 @@ namespace ChemistryLab.UI
                 cgFrom.alpha = 1f;
             }
 
-            if (to != null)
+            if (to != null && IsExternallyControlled(to.transform))
             {
                 to.SetActive(true);
-                var cgTo = to.GetComponent<CanvasGroup>();
+            }
+            else if (to != null)
+            {
+                to.SetActive(true);
+                CanvasGroup cgTo = to.GetComponent<CanvasGroup>();
                 if (cgTo == null) cgTo = to.AddComponent<CanvasGroup>();
                 cgTo.alpha = 0f;
                 float timer = 0f;
@@ -142,7 +172,7 @@ namespace ChemistryLab.UI
             }
         }
 
-        /// <summary>数字滚动动画</summary>
+        /// <summary>数字滚动动画。</summary>
         public static IEnumerator AnimateNumber(TMP_Text text, float from, float to, float duration, string format = "F0")
         {
             if (text == null) yield break;
@@ -151,14 +181,13 @@ namespace ChemistryLab.UI
             {
                 timer += Time.unscaledDeltaTime;
                 float t = timer / duration;
-                float value = Mathf.Lerp(from, to, t);
-                text.text = value.ToString(format);
+                text.text = Mathf.Lerp(from, to, t).ToString(format);
                 yield return null;
             }
             text.text = to.ToString(format);
         }
 
-        /// <summary>进度条平滑填充</summary>
+        /// <summary>进度条平滑填充。</summary>
         public static IEnumerator AnimateProgressBar(Image bar, float from, float to, float duration)
         {
             if (bar == null) yield break;
@@ -166,59 +195,40 @@ namespace ChemistryLab.UI
             while (timer < duration)
             {
                 timer += Time.unscaledDeltaTime;
-                float t = timer / duration;
-                bar.fillAmount = Mathf.Lerp(from, to, t);
+                bar.fillAmount = Mathf.Lerp(from, to, timer / duration);
                 yield return null;
             }
             bar.fillAmount = to;
         }
     }
 
-    /// <summary>
-    /// 按钮悬停动画器：悬停放大、按下缩小、平滑过渡。
-    /// </summary>
-    public class ButtonHoverAnimator : MonoBehaviour
+    /// <summary>UGUI/XR pointer-aware hover and press scale animation.</summary>
+    public class ButtonHoverAnimator : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
+        IPointerDownHandler, IPointerUpHandler
     {
         public Vector3 normalScale = Vector3.one;
-        public Vector3 hoverScale = new Vector3(1.1f, 1.1f, 1.1f);
+        public Vector3 hoverScale = new Vector3(1.05f, 1.05f, 1.05f);
         public Vector3 pressScale = new Vector3(0.95f, 0.95f, 0.95f);
         public float transitionSpeed = 10f;
 
-        private Button _button;
         private bool _isHovering;
         private bool _isPressed;
 
-        void Awake()
+        public void OnPointerEnter(PointerEventData eventData) => _isHovering = true;
+        public void OnPointerExit(PointerEventData eventData)
         {
-            _button = GetComponent<Button>();
-            if (_button != null)
-            {
-                _button.onClick.AddListener(OnClick);
-            }
+            _isHovering = false;
+            _isPressed = false;
         }
 
-        void OnMouseEnter() { _isHovering = true; }
-        void OnMouseExit() { _isHovering = false; }
-        void OnMouseDown() { _isPressed = true; }
-        void OnMouseUp() { _isPressed = false; }
+        public void OnPointerDown(PointerEventData eventData) => _isPressed = true;
+        public void OnPointerUp(PointerEventData eventData) => _isPressed = false;
 
-        void Update()
+        private void Update()
         {
-            Vector3 target = normalScale;
-            if (_isPressed) target = pressScale;
-            else if (_isHovering) target = hoverScale;
-
-            transform.localScale = Vector3.Lerp(transform.localScale, target, Time.unscaledDeltaTime * transitionSpeed);
-        }
-
-        private void OnClick()
-        {
-            // 点击时的额外反馈可以在这里加
-        }
-
-        void OnDestroy()
-        {
-            if (_button != null) _button.onClick.RemoveListener(OnClick);
+            Vector3 target = _isPressed ? pressScale : _isHovering ? hoverScale : normalScale;
+            transform.localScale = Vector3.Lerp(transform.localScale, target,
+                Time.unscaledDeltaTime * transitionSpeed);
         }
     }
 }

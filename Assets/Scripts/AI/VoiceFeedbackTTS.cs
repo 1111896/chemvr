@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using UnityEngine;
+using UnityEngine.XR;
 using ChemistryLab.Core;
+using ChemistryLab.Audio;
 
 namespace ChemistryLab.AI
 {
@@ -11,7 +13,8 @@ namespace ChemistryLab.AI
     /// 全双工闭环：
     /// - Windows：System.Speech（SAPI），优先选择中文语音，异步朗读不卡帧；
     /// - Android / Quest：原生 TextToSpeech，中文语言；
-    /// - 其余平台：静默降级（仅日志），不影响功能。
+    /// - 本地引擎不可用：通过统一 TTSSpeaker 请求 Python edge-tts/SAPI
+    ///   后端；后端也不可用时保留文字提示，不阻塞实验流程。
     /// 通过反射加载平台 TTS，避免对 System.Speech 的编译期强依赖，
     /// 无论 Unity API 兼容级别如何都能编译通过。
     /// 最新播报会打断上一条，自动净化 Markdown / HTML / 换行，并限制长度。
@@ -52,6 +55,7 @@ namespace ChemistryLab.AI
         private bool _androidReady;
 
         private bool _muted;
+        private bool _desktopSpeechWarningShown;
 
         private static readonly Regex StripMarkdown = new Regex(@"[#*`>_~]+", RegexOptions.Compiled);
         private static readonly Regex StripHtml = new Regex(@"<[^>]+>", RegexOptions.Compiled);
@@ -66,7 +70,9 @@ namespace ChemistryLab.AI
             }
             Instance = this;
             ServiceLocator.Register(this);
-            _muted = !enabledByDefault;
+            _muted = !enabledByDefault || HasCaptureArgument();
+            if (HasCaptureArgument())
+                Debug.Log("[VoiceFeedbackTTS] 本地录屏模式已静音，保留文字讲解以保证录制稳定。");
             TryInitSapi();
             TryInitAndroid();
         }
@@ -79,7 +85,9 @@ namespace ChemistryLab.AI
         }
 
         /// <summary>朗读一段文本（最新播报打断上一条）。</summary>
-        public void Speak(string text)
+        public void Speak(string text) => Speak(text, false);
+
+        public void Speak(string text, bool allowDesktopFallback)
         {
             if (_muted) return;
             string clean = Sanitize(text);
@@ -87,16 +95,64 @@ namespace ChemistryLab.AI
 
             if (_sapiReady)
             {
+                ServiceLocator.Get<VoiceRecognitionManager>()?.NotifyVoiceSpeaking();
                 SpeakSapi(clean);
             }
             else if (_androidReady)
             {
+                ServiceLocator.Get<VoiceRecognitionManager>()?.NotifyVoiceSpeaking();
                 SpeakAndroid(clean);
+            }
+            else if (!allowDesktopFallback && IsWindowsDesktopWithoutXR())
+            {
+                IsSpeaking = false;
+                if (!_desktopSpeechWarningShown)
+                {
+                    Debug.LogWarning("[VoiceFeedbackTTS] Windows 桌面本地语音不可用，已跳过远程 TTS；实验讲解仍会显示为屏幕文字。");
+                    _desktopSpeechWarningShown = true;
+                }
             }
             else
             {
-                Debug.Log("[VoiceFeedbackTTS] 无可用 TTS 引擎，跳过播报: " + clean);
+                SpeakRemoteFallback(clean);
             }
+        }
+
+        private static bool IsWindowsDesktopWithoutXR()
+        {
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+            if (!Application.isEditor && Application.platform != RuntimePlatform.WindowsPlayer)
+                return false;
+            if (!XRSettings.isDeviceActive) return true;
+
+            var displays = new System.Collections.Generic.List<XRDisplaySubsystem>();
+            SubsystemManager.GetSubsystems(displays);
+            for (int i = 0; i < displays.Count; i++)
+            {
+                if (displays[i] != null && displays[i].running) return false;
+            }
+            return true;
+#else
+            return false;
+#endif
+        }
+
+        private static bool HasCaptureArgument()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "-chemvr-capture", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>高优先级安全播报：打断普通问答或导师播报后立即提醒。</summary>
+        public void SpeakUrgent(string text)
+        {
+            Stop();
+            Speak(text);
         }
 
         public void SetMuted(bool muted)
@@ -121,7 +177,40 @@ namespace ChemistryLab.AI
                     Debug.LogWarning("[VoiceFeedbackTTS] SAPI 打断失败: " + e.Message);
                 }
             }
+#if UNITY_ANDROID
+            if (_androidReady && _androidTts != null)
+            {
+                try
+                {
+                    _androidTts.Call<int>("stop");
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[VoiceFeedbackTTS] Android TTS 打断失败: " + e.Message);
+                }
+            }
+#endif
+            TTSSpeaker.Instance?.Stop();
             IsSpeaking = false;
+        }
+
+        private void SpeakRemoteFallback(string text)
+        {
+            TTSSpeaker speaker = TTSSpeaker.EnsureInstance();
+            if (speaker == null)
+            {
+                Debug.LogWarning("[VoiceFeedbackTTS] 本地与后端 TTS 均不可用，保留文字提示: " + text);
+                return;
+            }
+
+            ServiceLocator.Get<VoiceRecognitionManager>()?.NotifyVoiceSpeaking();
+            IsSpeaking = true;
+            speaker.SpeakRemote(text, () =>
+            {
+                IsSpeaking = false;
+                ServiceLocator.Get<VoiceRecognitionManager>()?.NotifyVoicePlaybackEnded();
+            });
+            Debug.Log("[VoiceFeedbackTTS] 本地引擎不可用，已切换后端 TTS");
         }
 
         private void Shutdown()

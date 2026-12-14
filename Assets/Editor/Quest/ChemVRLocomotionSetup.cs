@@ -84,6 +84,10 @@ namespace ChemistryLab.EditorTools
                 var inputAsset = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputAssetPath);
                 if (inputAsset == null) throw new InvalidOperationException("未找到输入资产：" + InputAssetPath + "，请确认已导入 XRI Starter Assets 样例。");
 
+                var interactionManager = UnityEngine.Object.FindObjectOfType<XRInteractionManager>(true);
+                if (interactionManager == null)
+                    interactionManager = originGo.AddComponent<XRInteractionManager>();
+
                 int teleportLayer = FindInteractionLayer(TeleportLayerName);
                 if (teleportLayer < 0) throw new InvalidOperationException("InteractionLayerSettings 中未找到 '" + TeleportLayerName + "' 层。");
 
@@ -146,8 +150,8 @@ namespace ChemistryLab.EditorTools
                 var leftController = originGo.transform.Find("Camera Offset/Left Controller");
                 var rightController = originGo.transform.Find("Camera Offset/Right Controller");
                 int existingMask = unchecked((int)0xFFFFFFFF) & ~(1 << teleportLayer);
-                BindRayInteractor(leftController != null ? leftController.GetComponent<XRRayInteractor>() : null, "Left", existingMask);
-                BindRayInteractor(rightController != null ? rightController.GetComponent<XRRayInteractor>() : null, "Right", existingMask);
+                BindRayInteractor(leftController != null ? leftController.GetComponent<XRRayInteractor>() : null, "Left", existingMask, interactionManager);
+                BindRayInteractor(rightController != null ? rightController.GetComponent<XRRayInteractor>() : null, "Right", existingMask, interactionManager);
                 results.Add(Ok("现有左右 Interaction Ray：输入已绑定，已排除 Teleport 层"));
 
                 // ---- 9. 左手 Teleport Ray Interactor ----
@@ -161,6 +165,12 @@ namespace ChemistryLab.EditorTools
 
                     var tri = teleportRayGo.GetComponent<XRRayInteractor>();
                     if (tri == null) tri = teleportRayGo.AddComponent<XRRayInteractor>();
+                    tri.interactionManager = interactionManager;
+                    tri.handedness = InteractorHandedness.Left;
+#pragma warning disable CS0618
+                    tri.inputCompatibilityMode =
+                        XRBaseInputInteractor.InputCompatibilityMode.ForceInputReaders;
+#pragma warning restore CS0618
                     tri.interactionLayers = new InteractionLayerMask { value = 1 << teleportLayer };
                     tri.enableUIInteraction = false;
                     tri.selectInput.inputSourceMode = XRInputButtonReader.InputSourceMode.InputActionReference;
@@ -275,9 +285,20 @@ namespace ChemistryLab.EditorTools
             tpd.trackingStateInput = new InputActionProperty(FindActionRef(map, "Tracking State"));
         }
 
-        static void BindRayInteractor(XRRayInteractor ray, string hand, int interactionMask)
+        static void BindRayInteractor(
+            XRRayInteractor ray, string hand, int interactionMask, XRInteractionManager interactionManager)
         {
             if (ray == null) return;
+            ray.interactionManager = interactionManager;
+            ray.handedness = hand == "Left"
+                ? InteractorHandedness.Left
+                : InteractorHandedness.Right;
+#pragma warning disable CS0618
+            // The prefab retains XRController for pose compatibility. Use the
+            // XRI 3.x input readers for actual Select/Activate/UI Press input.
+            ray.inputCompatibilityMode =
+                XRBaseInputInteractor.InputCompatibilityMode.ForceInputReaders;
+#pragma warning restore CS0618
             ray.interactionLayers = new InteractionLayerMask { value = interactionMask };
             ray.selectInput.inputSourceMode = XRInputButtonReader.InputSourceMode.InputActionReference;
             ray.selectInput.inputActionReferencePerformed = FindActionRef("XRI " + hand + " Interaction", "Select");
@@ -344,7 +365,8 @@ namespace ChemistryLab.EditorTools
                     Mathf.Abs(stp.turnAmount - 30f) < 0.1f && Mathf.Abs(stp.debounceTime - 0.25f) < 0.1f,
                     "在 SnapTurnProvider 上设置 turnAmount=30, debounceTime=0.25"));
                 list.Add(new CheckResult("SnapTurn 输入已绑定",
-                    stp.rightHandTurnInput.inputActionReference != null,
+                    stp.leftHandTurnInput.inputActionReference != null
+                    && stp.rightHandTurnInput.inputActionReference != null,
                     "为 SnapTurnProvider 左右手输入绑定 Snap Turn 动作"));
             }
 
@@ -358,9 +380,25 @@ namespace ChemistryLab.EditorTools
             var leftRay = leftCtrl != null ? leftCtrl.GetComponent<XRRayInteractor>() : null;
             var rightRay = rightCtrl != null ? rightCtrl.GetComponent<XRRayInteractor>() : null;
             list.Add(new CheckResult("左右 Interaction Ray 输入已绑定",
-                leftRay != null && leftRay.selectInput.inputActionReferencePerformed != null
-                && rightRay != null && rightRay.selectInput.inputActionReferencePerformed != null,
+                leftRay != null
+                && ActionMatches(leftRay.selectInput.inputActionReferencePerformed, "XRI Left Interaction", "Select")
+                && ActionMatches(leftRay.activateInput.inputActionReferencePerformed, "XRI Left Interaction", "Activate")
+                && ActionMatches(leftRay.uiPressInput.inputActionReferencePerformed, "XRI Left Interaction", "UI Press")
+                && rightRay != null
+                && ActionMatches(rightRay.selectInput.inputActionReferencePerformed, "XRI Right Interaction", "Select")
+                && ActionMatches(rightRay.activateInput.inputActionReferencePerformed, "XRI Right Interaction", "Activate")
+                && ActionMatches(rightRay.uiPressInput.inputActionReferencePerformed, "XRI Right Interaction", "UI Press"),
                 "运行菜单【① 配置移动系统】绑定 Select/Activate/UI Press"));
+            list.Add(new CheckResult("左右 Interaction Ray 手别正确",
+                leftRay != null && leftRay.handedness == InteractorHandedness.Left
+                && rightRay != null && rightRay.handedness == InteractorHandedness.Right,
+                "运行菜单【① 配置移动系统】重新绑定左右射线"));
+#pragma warning disable CS0618
+            list.Add(new CheckResult("左右 Interaction Ray 使用新版 Input Reader",
+                leftRay != null && !leftRay.forceDeprecatedInput
+                && rightRay != null && !rightRay.forceDeprecatedInput,
+                "将左右射线 Input Compatibility Mode 设为 Force Input Readers"));
+#pragma warning restore CS0618
 
             var teleportRay = leftCtrl != null ? leftCtrl.Find("Teleport Ray Interactor") : null;
             list.Add(new CheckResult("左手 Teleport Ray Interactor 存在",
@@ -372,6 +410,24 @@ namespace ChemistryLab.EditorTools
                 list.Add(new CheckResult("Teleport Ray 仅命中 Teleport 层",
                     tri != null && teleportLayer >= 0 && (tri.interactionLayers.value & (1 << teleportLayer)) != 0,
                     "将 Teleport Ray 的 Interaction Layers 设为仅 Teleport"));
+                list.Add(new CheckResult("Teleport Ray 不参与 UI 点击",
+                    tri != null && !tri.enableUIInteraction,
+                    "关闭 Teleport Ray 的 Enable UI Interaction"));
+                list.Add(new CheckResult("Teleport Ray 左手绑定正确",
+                    tri != null && tri.handedness == InteractorHandedness.Left,
+                    "将 Teleport Ray 的 Handedness 设为 Left"));
+#pragma warning disable CS0618
+                list.Add(new CheckResult("Teleport Ray 使用新版 Input Reader",
+                    tri != null && !tri.forceDeprecatedInput,
+                    "将 Teleport Ray Input Compatibility Mode 设为 Force Input Readers"));
+#pragma warning restore CS0618
+                list.Add(new CheckResult("Teleport Ray 触发动作已绑定",
+                    tri != null && tri.selectInput.inputActionReferencePerformed != null,
+                    "为 Teleport Ray 绑定左手 Teleport Mode 动作"));
+                list.Add(new CheckResult("Teleport Ray 使用 Teleport Mode",
+                    tri != null && ActionMatches(tri.selectInput.inputActionReferencePerformed,
+                        "XRI Left Locomotion", "Teleport Mode"),
+                    "将 Teleport Ray 的 Select 输入绑定为 XRI Left Locomotion/Teleport Mode"));
             }
 
             var floor = GameObject.Find("Runtime Interactive Lab Floor");
@@ -386,6 +442,13 @@ namespace ChemistryLab.EditorTools
                     "将 TeleportationArea 的 Interaction Layers 设为仅 Teleport"));
             }
             return list;
+        }
+
+        static bool ActionMatches(InputActionReference reference, string mapName, string actionName)
+        {
+            var action = reference != null ? reference.action : null;
+            return action != null && action.actionMap != null
+                && action.actionMap.name == mapName && action.name == actionName;
         }
 
         /// <summary>批处理校验：任一必检项失败则 Exit(1)。</summary>

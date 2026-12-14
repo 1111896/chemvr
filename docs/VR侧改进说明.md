@@ -1,20 +1,21 @@
 # ChemVR VR 侧改进说明
 
 > 配套《ChemVR-UnityVR侧改进与Codex任务书.md》，按任务记录实际改动、验收步骤与答辩话术。
+> 当前结项状态（2026-10-30）：正式 APK `Builds\ChemVR.apk` 已生成，包名 `com.chemistrylab.vrlab`；当前 t17 缺少 AndroidPlayer，重建需补装 Android Build Support。Quest/PICO 尚无授权设备，第 4–21 项真机验收仍待完成。以下历史批次记录不代表当前真机验收结果。
 
 ## 任务 1：Quest 构建配置修复（已执行并通过批处理验证，2026-09-22）
 
 **验证证据（团结引擎 2022.3.62t15 batchmode 实测）**：
 
 - 首轮批处理编译真实抓到 2 个 API 错误（`OpenXRSettings.GetFeatures<T>()` 运行时版直接返回 `IEnumerable<T>` 而非元组；`XRGeneralSettings` 在 `UnityEngine.XR.Management` 命名空间），已修正；二轮编译 0 错误，`dotnet build Assembly-CSharp-Editor.csproj` 0 错误。
-- 执行 Configure 后实测：`AndroidTargetArchitectures: 2`（ARM64）、`AndroidMinSdkVersion: 29`、`scriptingBackend.Android: 1`（IL2CPP）、`applicationIdentifier.Android: com.chemvr.lab`；OpenXR Android 四特性（MetaQuest/OculusTouch/HandTracking/MetaHandTrackingAim）`m_enabled: 1`；Android `renderMode=1`（Multiview）、`depthSubmissionMode=1`（Depth16）；Standalone 配置未被改动。
+- 执行 Configure 后实测：`AndroidTargetArchitectures: 2`（ARM64）、`AndroidMinSdkVersion: 29`、`scriptingBackend.Android: 1`（IL2CPP）、`applicationIdentifier.Android: com.chemistrylab.vrlab`；OpenXR Android 四特性（MetaQuest/OculusTouch/HandTracking/MetaHandTrackingAim）`m_enabled: 1`；Android `renderMode=1`（Multiview）、`depthSubmissionMode=1`（Depth16）；Standalone 配置未被改动。
 - 独立执行 `QuestBuildValidator.RequireValid()`：日志输出 `[ChemVR][Quest校验] 全部通过，继续构建。`，进程退出码 0。
 
 ### 改动文件清单
 
 | 文件 | 类型 | 说明 |
 | --- | --- | --- |
-| `Assets/Editor/Quest/QuestBuildConfigurator.cs` | 新增 | 菜单 **Tools > VR化学实验室 > Quest 构建 > ① 修复 Quest 构建配置**：一键设置 IL2CPP、ARM64、minSdk 29、包名 com.chemvr.lab；Android 目标 OpenXR 启用 Meta Quest Support、Oculus Touch Controller Profile、Hand Tracking Subsystem、Meta Hand Tracking Aim；渲染 Multiview + Depth16；执行后自动跑校验并弹窗。 |
+| `Assets/Editor/Quest/QuestBuildConfigurator.cs` | 新增 | 菜单 **Tools > VR化学实验室 > Quest 构建 > ① 修复 Quest 构建配置**：一键设置 IL2CPP、ARM64、minSdk 29、包名 com.chemistrylab.vrlab；Android 目标 OpenXR 启用 Meta Quest Support、Oculus Touch Controller Profile、Hand Tracking Subsystem、Meta Hand Tracking Aim；渲染 Multiview + Depth16；执行后自动跑校验并弹窗。 |
 | `Assets/Editor/Quest/QuestBuildValidator.cs` | 新增 | 菜单 **② 校验 Quest 构建配置**：13 项逐项检查并弹窗；`RequireValid()` 供批处理构建前拦截，任一必检项失败 `EditorApplication.Exit(1)`。 |
 | `Assets/Editor/ChemVRBuildScript.cs` | 修改 1 行 | `BuildAndroidApk()` 首行插入 `ChemistryLab.EditorTools.QuestBuildValidator.RequireValid();`，配置不达标直接终止构建。其余逻辑（Windows 构建、receipt）未动。 |
 
@@ -26,15 +27,15 @@
 
 ### Editor 内人工核对路径（团结引擎 2022.3.62t15）
 
-1. **Project Settings > Player > Android > Other Settings**：Scripting Backend = IL2CPP；Target Architectures 勾 ARM64；Min SDK = API 29；Package Name = com.chemvr.lab。
+1. **Project Settings > Player > Android > Other Settings**：Scripting Backend = IL2CPP；Target Architectures 勾 ARM64；Min SDK = API 29；Package Name = com.chemistrylab.vrlab。
 2. **Project Settings > XR Plug-in Management（Android 机器人标签页）**：勾 OpenXR；OpenXR 页签 Render Mode = Single Pass Instanced；特性勾 Meta Quest Support、Oculus Touch、Hand Tracking Subsystem、Meta Hand Tracking Aim（Foveated Rendering 可选）。
 3. **Build Profiles**：`Assets/Scenes/ChemVRMain.unity` 在列表首位并勾选。
 
 ### 真机验收步骤
 
-1. 前置：Tuanjie 安装需带 **Android Build Support（SDK + NDK + OpenJDK）**（当前机器 `D:\tuanjie\2022.3.62t15\Editor\Data\PlaybackEngines\AndroidPlayer` 不存在，需先在团结引擎安装中心补装，否则无法出 APK）。
-2. `powershell -ExecutionPolicy Bypass -File scripts\build-apk.ps1`（构建前自动校验，失败即终止；日志 `%TEMP%\chemvr-unity-build.log`）。
-3. 产物 `Builds\Android\ChemVR.apk`；`adb install -r` 安装到 Quest（签名冲突先 `adb uninstall com.chemvr.lab`）。
+1. 正式构建前确认所选 Tuanjie Editor 的 `Editor\Data\PlaybackEngines\AndroidPlayer` 存在，且包含 SDK、NDK、OpenJDK 和 Platform-Tools；仅做配置校验可使用缺模块的 t17。
+2. `powershell -ExecutionPolicy Bypass -File scripts\build-apk.ps1`（构建前自动校验，失败即终止；日志 `Logs\chemvr-unity-build.log`）。
+3. 产物 `Builds\ChemVR.apk`；运行 `scripts\accept-vr.ps1` 安装到 Quest/PICO（签名冲突可使用 `-UninstallFirst`）。
 4. 头显内：启动不黑屏闪退 → 实验室场景出现 → 双手柄模型/射线可见 → 可抓烧杯、倾倒、危险弹窗可用手柄选择。全程录屏归档。
 
 ### 答辩话术
@@ -129,7 +130,7 @@
 2. 氯气实验：先拉通风橱门把手（或抓取门把手 XR 交互）开门（步骤 0 完成）→ 药勺从高锰酸钾瓶装填、倒入发生器（步骤 1 完成）→ 向发生器倒盐酸：门开 → 黄绿氯气粒子出现（步骤 2 完成）；若未开门倒盐酸 → 弹出 Critical"通风橱未开启！"危险面板，dangerType=氯气泄漏。
 3. 钠水实验：先拿起镊子 → 镊子尖端碰到钠块即夹取（直接手抓钠块会被拦截并提示"请先拿起镊子"）→ 夹起（步骤 1 完成）→ 移到水槽上方松开 → 钠块落水触发橙黄反应粒子（步骤 2 完成）。
 4. 全程不破坏 F8/F9 桌面演示：酸稀释等液体实验仍走默认桌面布局。
-5. 出 APK 后真机（Quest）：手柄射线选实验、传送/转向、工位抓取均正常（前置仍需补装 Android Build Support）。
+5. 使用现有正式 APK 在真机（Quest/PICO）验收：手柄射线选实验、传送/转向、工位抓取均正常；如需重建 APK，需先补装 Android Build Support。
 
 ### 采购/自制清单（模型美化建议）
 
@@ -194,7 +195,7 @@
 1. Play 后拿起装有液体的烧杯倾斜：液柱呈弧线下落（初速随倾角 + 重力）；杯口对准另一容器口部 → 高亮环亮起、液体入杯（对准吸附）；偏离杯口 → 液柱落到桌面出现 decal 并记录"药品洒落到桌面"；倒满后继续倒 → 溢出部分也在桌面形成 decal。
 2. 酸稀释实验 step1"量取蒸馏水"：往量筒倒水，量到 45–55mL 才完成该步骤（30mL 时步骤不完成，可继续倒）。
 3. 危险流程不回归：水倒入浓硫酸仍先弹 Critical 确认框，确认后才转移、取消则拦截并要求回正容器。
-4. 出 APK 后真机（Quest）：上述全部照常（前置仍需补装 Android Build Support）。
+4. 使用现有正式 APK 在真机（Quest/PICO）验收上述功能；如需重建 APK，需先补装 Android Build Support。
 
 ### 答辩话术
 
@@ -238,7 +239,7 @@
 
 1. Play：拿起烧杯倾斜 → 倾倒循环声随流速变化；松手 → 循环声淡停；玻璃器材轻撞 → GlassClink（撞击越重越响）；触发危险操作 → 三级警告音。
 2. 设置面板拖动主音量 → 整体音量实时变化；重启后保持（PlayerPrefs）。
-3. 出 APK 后真机（Quest）：同上（前置仍需补装 Android Build Support）。
+3. 使用现有正式 APK 在真机（Quest/PICO）验收同上功能；如需重建 APK，需先补装 Android Build Support。
 
 ### 答辩话术
 
@@ -278,7 +279,7 @@
 ### 真机验收步骤
 
 1. Play 看烧杯/量筒液体：蓝色半透明带微波，倒水时液面可见；放热反应（如确认后水入酸）液体显暖橙自发光（_Heat 由脚本驱动，本轮脚注：液体 _Heat 驱动属 ReactionVisualDirector 改造的一部分，随 vfxPrefab 一起补）。
-2. 出 APK 后真机（Quest）：同上（前置仍需补装 Android Build Support）。
+2. 使用现有正式 APK 在真机（Quest/PICO）验收同上功能；如需重建 APK，需先补装 Android Build Support。
 
 ### 答辩话术
 
@@ -367,7 +368,7 @@
 
 ### 真机验收步骤
 
-沿用各任务小节"真机验收"清单（移动/器材/倾倒读数/洒落/音频/触觉/裸手），出 APK 前置仍需补装 Android Build Support（文档已列）。
+沿用各任务小节"真机验收"清单（移动/器材/倾倒读数/洒落/音频/触觉/裸手），现有正式 APK 可用于真机验收；如需重建 APK，需先补装 Android Build Support。
 
 ### 答辩话术
 
@@ -450,13 +451,13 @@
 - `ChemVRShaderSetup.Configure`：生成 8 个反应粒子 prefab，8 个 Profile 已登记，ReactionVisualDirector 已挂载；`ChemVRShaderSetup.RequireValid` 日志全部通过。
 - `ChemVRHandsSetup.Configure`：左右手追踪 prefab、左右 pinch 与控制器射线接线均通过；`ChemVRHandsSetup.RequireValid` 日志全部通过。
 - `dotnet build Assembly-CSharp.csproj --no-restore -v:q -nologo` 与 `Assembly-CSharp-Editor.csproj`：均 0 错误（包含倒液粒子修复与 pinch UI 点击分支）。
-- `scripts/build-apk.ps1` 在本机缺少 `AndroidPlayer` 时已实测返回码 1，并输出“请先补装 Android Build Support（包含 SDK、NDK、OpenJDK）”。因此未构建 APK。
+- 2026-10-30：t17 的 `scripts/build-apk.ps1 -ValidateOnly` 与完整 CI 已通过；该安装仍缺 `AndroidPlayer`，因此没有覆盖已交付的 `Builds\ChemVR.apk`。正式 APK 重建仍需补装 Android Build Support。
 - `scripts/build-apk.ps1`、`scripts/run-unity-tests.ps1` 的 PowerShell parser 检查均通过。
 
 ### 尚待验证
 
 - 用户当前打开的团结引擎实例（PID 37696）占用项目目录。第二轮 `ChemVRContentSetup.ConfigureT9/RequireT9` 与更新后的整套 `scripts/run-unity-tests.ps1` 因实例锁尚未重跑；已确认 Unity 脚本与资产存在且双 csproj 编译通过。
-- 玻璃材质菜单、Play 模式真实反应粒子、pinch UI/抓取、抹布实际接触清理仍需在 Editor/模拟器或 Quest 真机人工操作确认；本机缺 Android Build Support，不能做 APK/真机验收。
+- 玻璃材质菜单、Play 模式真实反应粒子、pinch UI/抓取、抹布实际接触清理仍需在 Editor 或 Quest/PICO 真机人工操作确认。正式 APK 已生成；当前 t17 缺少 Android Build Support，重建 APK 前需补装，真机验收仍受头显接入阻塞。
 - 外部 CC0 音频素材仍需由项目方提供/登记；本轮不下载外部素材。
 
 *全文完。*

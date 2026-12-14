@@ -1,9 +1,11 @@
 """AI 问答路由：POST /api/vr/qa 与看板查询 GET /api/vr/qa"""
+import asyncio
+
 from fastapi import APIRouter
 
 from .. import database
 from ..schemas import QARequest
-from ..services import llm, java_forward
+from ..services import llm, rag
 
 router = APIRouter(prefix="/api/vr", tags=["qa"])
 
@@ -35,6 +37,16 @@ LOCAL_KB = {
 
 FALLBACK = "抱歉，这个问题我暂时不确定。你可以问我浓硫酸稀释、中和反应、氯气、金属钠、过氧化氢等问题，或请老师帮忙。"
 
+EXPERIMENT_TOPICS = {
+    "exp_acid_dilution": "浓硫酸稀释",
+    "exp_neutralization": "酸碱中和 酚酞",
+    "exp_precipitation": "沉淀反应",
+    "exp_gas_generation": "二氧化碳",
+    "exp_catalyst_decomposition": "过氧化氢催化分解",
+    "exp_chlorine_preparation": "氯气风险识别",
+    "exp_sodium_water": "金属钠与水",
+    "exp_flame_test": "焰色反应",
+}
 
 def _local_answer(question: str) -> str:
     for key, val in LOCAL_KB.items():
@@ -48,9 +60,24 @@ async def qa(req: QARequest):
     database.ensure_run(req.runId, req.studentId, req.experimentId)
 
     local = _local_answer(req.question)
-    answer = await llm.answer(req.question, req.context) if llm.enabled() else None
+    topic = EXPERIMENT_TOPICS.get(req.experimentId, "")
+    search_query = f"{topic} {req.question}".strip()
+    retrieved = ""
+    if llm.enabled():
+        try:
+            retrieved = await asyncio.wait_for(rag.retrieve(search_query), timeout=4)
+        except asyncio.TimeoutError:
+            retrieved = await asyncio.to_thread(rag.retrieve_local, search_query)
+    prompt_context = "\n".join(part for part in (topic, req.context) if part)
+    if retrieved:
+        prompt_context = f"{prompt_context}\n\n知识库检索结果:\n{retrieved}".strip()
+    answer = await llm.answer(req.question, prompt_context) if llm.enabled() else None
+    used_retrieval = bool(answer and retrieved)
+    engine = "llm" if answer else "knowledge-base"
     if not answer:
         answer = local or FALLBACK
+        if answer == FALLBACK:
+            engine = "fallback"
     accurate = bool(answer and answer != FALLBACK)
 
     database.insert(
@@ -58,14 +85,7 @@ async def qa(req: QARequest):
         experiment_id=req.experimentId, question=req.question, answer=answer,
         accurate=1 if accurate else 0, related_topic="", recommend_link="")
 
-    # 回写 Java 主库，教师看板统一可见
-    java_forward.forward("/api/vr/qa", {
-        "runId": req.runId, "studentId": req.studentId,
-        "experimentId": req.experimentId, "question": req.question,
-        "context": req.context, "source": "text",
-    })
-
-    return {"answer": answer, "accurate": accurate,
+    return {"answer": answer, "accurate": accurate, "engine": engine, "usedRetrieval": used_retrieval,
             "recommendLink": "", "relatedTopic": ""}
 
 

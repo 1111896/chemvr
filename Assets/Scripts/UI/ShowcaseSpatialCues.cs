@@ -30,6 +30,8 @@ namespace ChemistryLab.UI
 
         private const string WaterBeakerName = "Water Beaker";
         private const string AcidBeakerName = "Acid Beaker";
+        private const string CaptureWaterName = "Reagent_Water";
+        private const string CaptureAcidName = "Reagent_ConcentratedSulfuricAcid";
         private const int CircleSegments = 40;
 
         private GameObject _root;
@@ -63,8 +65,26 @@ namespace ChemistryLab.UI
         private void Start()
         {
             if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
+            if (HasCaptureArgument())
+            {
+                // Capture mode uses the director's dedicated apparatus
+                // stage. The authored spatial-cue lines target full station
+                // geometry and become misleading when the station renderers
+                // are intentionally hidden for a clean close-up.
+                enabledForShowcase = false;
+                return;
+            }
             CreateVisuals();
             ApplyMode(CueMode.Hidden);
+        }
+
+        private static bool HasCaptureArgument()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], "-chemvr-capture", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
         }
 
         private void Update()
@@ -93,8 +113,14 @@ namespace ChemistryLab.UI
 
         private void ResolveReferences()
         {
-            if (_water == null) _water = FindContainer(WaterBeakerName, LiquidType.Water);
-            if (_acid == null) _acid = FindContainer(AcidBeakerName, LiquidType.ConcentratedSulfuricAcid);
+            if (_water == null)
+                _water = HasCaptureArgument()
+                    ? FindNamedContainer(CaptureWaterName)
+                    : FindContainer(WaterBeakerName, LiquidType.Water);
+            if (_acid == null)
+                _acid = HasCaptureArgument()
+                    ? FindNamedContainer(CaptureAcidName)
+                    : FindContainer(AcidBeakerName, LiquidType.ConcentratedSulfuricAcid);
 
             if (_phaseText == null)
             {
@@ -380,6 +406,12 @@ namespace ChemistryLab.UI
             for (int i = 0; i < containers.Length; i++)
                 if (containers[i] != null && containers[i].type == type) return containers[i];
             return null;
+        }
+
+        private static LiquidContainer FindNamedContainer(string objectName)
+        {
+            GameObject preferred = GameObject.Find(objectName);
+            return preferred != null ? preferred.GetComponentInChildren<LiquidContainer>(true) : null;
         }
 
         private static Vector3 GetTop(LiquidContainer container)

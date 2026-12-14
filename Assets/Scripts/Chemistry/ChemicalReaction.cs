@@ -60,7 +60,7 @@ namespace ChemistryLab
             Add(AceticAcid, NaOH, new() { productType = SodiumChloride, productColor = C(0.9f, 0.9f, 0.85f, 0.4f), temperatureChange = 5f, reactionType = ReactionType.Neutralization, message = "醋酸与氢氧化钠中和反应。", equation = "CH3COOH+NaOH->CH3COONa+H2O", isDangerous = false });
 
             // 沉淀反应
-            Add(CopperSulfate, NaOH, new() { productType = SodiumSulfate, productColor = C(0.2f, 0.15f, 0.05f, 0.9f), temperatureChange = 5f, reactionType = ReactionType.Precipitation, message = "生成蓝色氢氧化铜沉淀 Cu(OH)2(s)", equation = "CuSO4+2NaOH->Cu(OH)2(s)+Na2SO4", isDangerous = false });
+            Add(CopperSulfate, NaOH, new() { productType = SodiumSulfate, productColor = C(0.20f, 0.58f, 0.88f, 0.48f), temperatureChange = 5f, reactionType = ReactionType.Precipitation, message = "生成蓝色氢氧化铜沉淀 Cu(OH)2(s)", equation = "CuSO4+2NaOH->Cu(OH)2(s)+Na2SO4", isDangerous = false });
             Add(SilverNitrate, HCl, new() { productType = SodiumChloride, productColor = C(0.95f, 0.95f, 0.9f, 0.9f), temperatureChange = 2f, reactionType = ReactionType.Precipitation, message = "生成白色氯化银沉淀 AgCl(s)（不溶于稀硝酸）", equation = "AgNO3+HCl->AgCl(s)+HNO3", isDangerous = false });
             Add(BariumChloride, DiluteSulfuric, new() { productType = SodiumChloride, productColor = C(0.95f, 0.95f, 0.9f, 0.9f), temperatureChange = 2f, reactionType = ReactionType.Precipitation, message = "生成白色硫酸钡沉淀 BaSO4(s)（不溶于稀硝酸）", equation = "BaCl2+H2SO4->BaSO4(s)+2HCl", isDangerous = false });
             Add(LeadNitrate, PotassiumIodide, new() { productType = SodiumChloride, productColor = C(1f, 1f, 0.2f, 0.9f), temperatureChange = 2f, reactionType = ReactionType.Precipitation, message = "生成黄色碘化铅沉淀 PbI2(s)", equation = "Pb(NO3)2+2KI->PbI2(s)+2KNO3", isDangerous = false });
@@ -69,7 +69,7 @@ namespace ChemistryLab
             // 颜色变化
             Add(Phenolphthalein, NaOH, new() { productType = NaOH, productColor = C(1f, 0.4f, 0.6f, 0.8f), temperatureChange = 0, reactionType = ReactionType.ColorChange, message = "酚酞遇碱变红：溶液呈碱性", equation = "酚酞(无色)->(碱性)红色", isDangerous = false });
             Add(Litmus, HCl, new() { productType = HCl, productColor = C(1f, 0.3f, 0.3f, 0.7f), temperatureChange = 0, reactionType = ReactionType.ColorChange, message = "石蕊遇酸变红：溶液呈酸性", equation = "石蕊(紫色)->(酸性)红色", isDangerous = false });
-            Add(PotassiumPermanganate, HydrogenPeroxide, new() { productType = Water, productColor = C(0.7f, 0.5f, 0.3f, 0.5f), temperatureChange = 10f, reactionType = ReactionType.ColorChange, message = "高锰酸钾被过氧化氢还原，紫色褪去。", equation = "2KMnO4+5H2O2+3H2SO4->K2SO4+2MnSO4+5O2(g)+8H2O", isDangerous = false });
+            Add(PotassiumPermanganate, HydrogenPeroxide, new() { productType = Water, productColor = C(0.84f, 0.92f, 0.94f, 0.30f), temperatureChange = 10f, reactionType = ReactionType.ColorChange, message = "高锰酸钾被过氧化氢还原，紫色褪去。", equation = "2KMnO4+5H2O2+3H2SO4->K2SO4+2MnSO4+5O2(g)+8H2O", isDangerous = false });
 
             // 催化分解
             Add(HydrogenPeroxide, ManganeseDioxide, new() { productType = Water, productColor = C(0.85f, 0.9f, 0.95f, 0.4f), temperatureChange = 20f, reactionType = ReactionType.Decomposition, message = "MnO2催化H2O2分解产生大量氧气气泡。MnO2是催化剂，反应前后质量和化学性质不变。", equation = "2H2O2->(MnO2)2H2O+O2(g)", isDangerous = false });
@@ -134,43 +134,34 @@ namespace ChemistryLab
 
         private static bool ApplyReaction(LiquidContainer container, ReactionResult result, float otherVolume, bool suppressDangerWarning)
         {
+            Color sourceColor = container.liquidColor;
             container.type = result.productType;
             container.liquidColor = result.productColor;
             container.temperature += result.temperatureChange;
 
-            var viz = ServiceLocator.Get<Visualizer>();
             var mon = ServiceLocator.Get<ExperimentMonitor>();
 
             switch (result.reactionType)
             {
                 case ReactionType.DangerousSplash:
-                    viz?.PlaySplashingEffect(container.transform.position, Color.white);
-                    viz?.PlayExplosionEffect(container.transform.position, Color.gray);
                     TriggerReactionFeedback(mon, result, suppressDangerWarning, container);
                     break;
                 case ReactionType.GasGeneration:
-                    viz?.PlayGasLeakage(container.transform.position, result.productColor);
-                    viz?.PlayBubblingEffect(container.transform.position, result.productColor);
                     if (result.isDangerous)
                         TriggerReactionFeedback(mon, result, suppressDangerWarning, container);
                     else
                         mon?.TriggerInfo(result.message, container.transform.position, result.equation);
                     break;
                 case ReactionType.Precipitation:
-                    viz?.PlayPrecipitationEffect(container.transform.position, result.productColor);
                     mon?.TriggerInfo(result.message, container.transform.position, result.equation);
                     break;
                 case ReactionType.ColorChange:
-                    viz?.PlayColorChangeEffect(container.transform.position, result.productColor);
                     mon?.TriggerInfo(result.message, container.transform.position, result.equation);
                     break;
                 case ReactionType.Exothermic:
-                    viz?.PlayHeatEffect(container.transform.position);
                     TriggerReactionFeedback(mon, result, suppressDangerWarning, container);
                     break;
                 case ReactionType.Decomposition:
-                    viz?.PlayGasLeakage(container.transform.position, result.productColor);
-                    viz?.PlayBubblingEffect(container.transform.position, result.productColor);
                     TriggerReactionFeedback(mon, result, suppressDangerWarning, container);
                     break;
                 default:
@@ -180,7 +171,8 @@ namespace ChemistryLab
             // The shared visual director adds reaction-specific bubbles,
             // sediment, heat halos, gas clouds and flame cues while keeping
             // the chemistry result and the teacher telemetry in one place.
-            ChemistryLab.UI.ReactionVisualDirector.ReportReaction(result, container, otherVolume);
+            ChemistryLab.UI.ReactionVisualDirector.ReportReaction(
+                result, container, otherVolume, sourceColor);
             return true;
         }
 

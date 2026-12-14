@@ -14,11 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   reactionId: flame_test
   title: flame_test
-  chartProfile: 
-  vfxPrefab: {fileID: 7321534596481030107, guid: 31586b2f2fc07e64a9cf35a48277c78c, type: 3}
+  chartProfile: temperature
+  vfxPrefab: {fileID: 7321534596481030107, guid: 1e15212e340efdcef7e2b563407c3b54, type: 3}
+  usePrefabAccent: 0
   duration: -1
   primaryColor: {r: 1, g: 0.85, b: 0.2, a: 1}
-  secondaryColor: {r: 1, g: 1, b: 1, a: 1}
+  secondaryColor: {r: 1, g: 0.90250003, b: 0.48, a: 1}
   heatIntensity: 0
   sfx: 10
   hapticPattern: light

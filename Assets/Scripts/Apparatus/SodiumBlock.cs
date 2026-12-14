@@ -29,10 +29,31 @@ namespace ChemistryLab.Apparatus
             // 简化拾取判定：镊子通过 FixedJoint 夹持，钠块 y 高于拾取阈值即算夹起
             if (!hasBeenPicked && transform.position.y > pickHeight)
             {
-                hasBeenPicked = true;
-                Debug.Log("[ChemVR][钠块] 已用镊子取用金属钠");
-                ServiceLocator.Get<ExperimentFlowController>()?.CheckAction("pick", null, null);
+                DesktopPick();
             }
+        }
+
+        /// <summary>
+        /// Desktop fallback for the first sodium step. It keeps the block in
+        /// the scene and uses the normal flow check, so the dangerous water
+        /// step still requires the separate safety confirmation.
+        /// </summary>
+        public void DesktopPick()
+        {
+            hasBeenPicked = true;
+            Vector3 position = transform.position;
+            position.y = Mathf.Max(position.y, pickHeight + 0.06f);
+            transform.position = position;
+            Rigidbody body = GetComponent<Rigidbody>();
+            if (body != null)
+            {
+                body.velocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                body.isKinematic = true;
+                body.useGravity = false;
+            }
+            Debug.Log("[ChemVR][钠块] 桌面演示完成取用");
+            ServiceLocator.Get<ExperimentFlowController>()?.CheckAction("pick", null, null);
         }
     }
 }

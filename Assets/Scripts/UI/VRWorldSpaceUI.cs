@@ -54,8 +54,10 @@ namespace ChemistryLab.UI
         [Header("Presentation")]
         [Tooltip("Keeps the world-space UI centered in front of the active camera so pages can be read without looking around.")]
         public bool followCamera = true;
-        [Min(0.6f)] public float cameraDistance = 1.85f;
+        [Min(0.6f)] public float cameraDistance = 1.65f;
         public float cameraHeight = 0.08f;
+        [Tooltip("将实验 HUD 放到视野侧下方，避免遮挡实验器材。X 为左右，Y 为上下。")]
+        public Vector2 cameraViewOffset = new Vector2(0.58f, -0.20f);
         [Range(0f, 20f)] public float followPositionSpeed = 9f;
         [Range(0f, 20f)]         public float followRotationSpeed = 11f;
         public GameObject navRoot;
@@ -66,6 +68,9 @@ namespace ChemistryLab.UI
         public Color successColor = VRUIStyle.Success;
         public Color infoColor = VRUIStyle.AccentBright;
         public float warningPulseSpeed = 2f;
+        [Min(0f)] public float warningAutoHideDuration = 5f;
+        [Min(0f)] public float infoAutoHideDuration = 6f;
+        public bool warningAutoHideEnabled = true;
 
         private CanvasGroup _canvasGroup;
         private Coroutine _warningPulse;
@@ -92,18 +97,27 @@ namespace ChemistryLab.UI
         private Button _hintControl;
         private Button _menuControl;
         private Button _resetControl;
+        private Button _handMenuControl;
+        private readonly TMP_Text[] _navStageLabels = new TMP_Text[4];
+        private GameObject _completePanel;
+        private int _lastNavigationStage = -1;
+        private bool _lastQaVisible;
+        private bool _navigationCached;
 
         private void UpdateWorkflowNavigation()
         {
             if (navRoot == null) return;
+            if (!_navigationCached) CacheNavigationReferences();
             int stage = _flow == null || !_flow.IsExperimentActive ? 0 : 1;
             if (_flow != null && _flow.CurrentExperiment != null && qaPanel != null && qaPanel.activeInHierarchy) stage = 2;
-            var complete = mainPanel != null ? mainPanel.transform.Find("CompletePanel") : null;
-            if (_flow != null && !_flow.IsExperimentActive && complete != null && complete.gameObject.activeInHierarchy) stage = 3;
-            var labels = new[] { "01 选择实验", "02 进行实验", "03 AI 辅助", "04 实验总结" };
-            for (int i = 0; i < labels.Length; i++)
+            if (_flow != null && _completePanel != null && !_flow.IsExperimentActive && _completePanel.activeInHierarchy) stage = 3;
+            bool qaVisible = qaPanel != null && qaPanel.activeInHierarchy;
+            if (stage == _lastNavigationStage && qaVisible == _lastQaVisible) return;
+            _lastNavigationStage = stage;
+            _lastQaVisible = qaVisible;
+            for (int i = 0; i < _navStageLabels.Length; i++)
             {
-                var text = navRoot.transform.Find("Stage" + (i + 1))?.GetComponent<TMP_Text>();
+                TMP_Text text = _navStageLabels[i];
                 if (text != null) text.color = i == stage ? VRUIStyle.AccentBright : VRUIStyle.SecondaryText;
             }
         }
@@ -167,7 +181,9 @@ namespace ChemistryLab.UI
             if (headerSubtitle) headerSubtitle.text = "精密化学实验 · VR 实训系统";
             VRUIStyle.ApplyToRoot(mainCanvas != null ? mainCanvas.transform : transform);
             _flow = ServiceLocator.Get<ExperimentFlowController>();
+            CacheNavigationReferences();
             EnsureWorkflowControls();
+            EnsureHandMenuControl();
             RefreshContainerCache();
             _presentationInitialized = true;
             PlayStateTransition(PresentationState.Idle);
@@ -189,8 +205,14 @@ namespace ChemistryLab.UI
             if (mainPanel == null) mainPanel = gameObject;
             Camera camera = Camera.main;
             if (camera == null || mainPanel == null) return;
-            Vector3 targetPosition = camera.transform.position + camera.transform.forward * cameraDistance + Vector3.up * cameraHeight;
-            Quaternion targetRotation = Quaternion.LookRotation(camera.transform.position - mainPanel.transform.position, Vector3.up);
+            Vector3 targetPosition = camera.transform.position +
+                                     camera.transform.forward * cameraDistance +
+                                     camera.transform.right * cameraViewOffset.x +
+                                     camera.transform.up * (cameraHeight + cameraViewOffset.y);
+            // World-space Unity canvases render their readable face along
+            // local -Z, so the panel's +Z axis points away from the camera.
+            Quaternion targetRotation = Quaternion.LookRotation(
+                targetPosition - camera.transform.position, Vector3.up);
             float positionT = 1f - Mathf.Exp(-followPositionSpeed * Time.unscaledDeltaTime);
             float rotationT = 1f - Mathf.Exp(-followRotationSpeed * Time.unscaledDeltaTime);
             mainPanel.transform.position = Vector3.Lerp(mainPanel.transform.position, targetPosition, positionT);
@@ -201,7 +223,7 @@ namespace ChemistryLab.UI
         {
             if (mainCanvas == null) return;
             mainCanvas.renderMode = RenderMode.WorldSpace;
-            mainCanvas.transform.localScale = Vector3.one * 0.00195f;
+            mainCanvas.transform.localScale = Vector3.one * 0.00155f;
             RectTransform rect = mainCanvas.GetComponent<RectTransform>();
             if (rect) rect.sizeDelta = new Vector2(1000f, 680f);
             if (_canvasGroup != null) _canvasGroup.alpha = 1f;
@@ -326,38 +348,61 @@ namespace ChemistryLab.UI
             _workflowControls.SetActive(false);
         }
 
+        private void EnsureHandMenuControl()
+        {
+            if (_handMenuControl != null) return;
+            Transform host = mainCanvas != null ? mainCanvas.transform : mainPanel != null ? mainPanel.transform : null;
+            if (host == null) return;
+
+            Transform existing = host.Find("OpenHandMenuButton");
+            _handMenuControl = existing != null ? existing.GetComponent<Button>() : null;
+            if (_handMenuControl == null)
+            {
+                _handMenuControl = VRUIStyle.CreateButton(
+                    host,
+                    "OpenHandMenuButton",
+                    "菜单",
+                    ButtonStyle.Secondary,
+                    new Vector2(140f, 42f),
+                    new Vector2(-420f, 205f));
+            }
+            if (_handMenuControl == null) return;
+
+            _handMenuControl.onClick.RemoveAllListeners();
+            _handMenuControl.onClick.AddListener(OpenHandMenu);
+        }
+
+        private static void OpenHandMenu()
+        {
+            VRHandMenu handMenu = ServiceLocator.Get<VRHandMenu>();
+            if (handMenu == null) handMenu = FindObjectOfType<VRHandMenu>(true);
+            if (handMenu != null)
+                handMenu.ToggleMenu();
+            else
+                Debug.LogWarning("[ChemVR][VR UI] Hand menu is missing; cannot open menu.");
+        }
+
         private Button CreateWorkflowButton(string label, Vector2 position, UnityEngine.Events.UnityAction action)
         {
-            GameObject go = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button));
-            go.transform.SetParent(_workflowControls.transform, false);
-            RectTransform rect = go.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = position;
-            rect.sizeDelta = new Vector2(156f, 42f);
-            Image image = go.GetComponent<Image>();
-            image.sprite = VRUIStyle.RoundedRect;
-            image.type = Image.Type.Sliced;
-            image.color = VRUIStyle.GlassPanelSoft;
-            Button button = go.GetComponent<Button>();
-            button.targetGraphic = image;
-            VRUIStyle.ApplyToButton(button);
+            ButtonStyle style = label == "重置" ? ButtonStyle.Danger :
+                                label == "返回选择" || label == "提示" ? ButtonStyle.Secondary :
+                                ButtonStyle.Primary;
+            Button button = VRUIStyle.CreateButton(_workflowControls.transform, label, label, style,
+                new Vector2(156f, 42f), position);
+            if (button == null) return null;
             button.onClick.AddListener(action);
-            GameObject textGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-            textGo.transform.SetParent(go.transform, false);
-            RectTransform textRect = textGo.GetComponent<RectTransform>();
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = Vector2.zero;
-            textRect.offsetMax = Vector2.zero;
-            TextMeshProUGUI text = textGo.GetComponent<TextMeshProUGUI>();
-            text.font = VRUIStyle.GetValidFontAsset();
-            text.text = label;
-            text.fontSize = 15f;
-            text.alignment = TextAlignmentOptions.Center;
-            text.color = Color.white;
-            text.raycastTarget = false;
             return button;
+        }
+
+        private void CacheNavigationReferences()
+        {
+            if (navRoot == null) return;
+            for (int i = 0; i < _navStageLabels.Length; i++)
+                _navStageLabels[i] = navRoot.transform.Find("Stage" + (i + 1))?.GetComponent<TMP_Text>();
+            _completePanel = mainPanel != null ? mainPanel.transform.Find("CompletePanel")?.gameObject : null;
+            _lastNavigationStage = -1;
+            _lastQaVisible = false;
+            _navigationCached = true;
         }
 
         private void CompleteInspection()
@@ -411,12 +456,22 @@ namespace ChemistryLab.UI
             }
 
             if (_hideWarning != null) StopCoroutine(_hideWarning);
-            _hideWarning = StartCoroutine(HideDelay(warningPanel, 5f));
+            bool critical = IsCriticalWarning(message) ||
+                            (warningPanel != null && warningPanel.name.IndexOf("Critical", System.StringComparison.OrdinalIgnoreCase) >= 0);
+            if (critical)
+                PlayStateTransition(PresentationState.Critical);
+            if (warningAutoHideEnabled && !critical && warningAutoHideDuration > 0f)
+                _hideWarning = StartCoroutine(HideDelay(warningPanel, warningAutoHideDuration, true));
         }
 
         public void HideWarning()
         {
             if (warningPanel) warningPanel.SetActive(false);
+            if (_hideWarning != null)
+            {
+                StopCoroutine(_hideWarning);
+                _hideWarning = null;
+            }
             if (_warningPulse != null)
             {
                 StopCoroutine(_warningPulse);
@@ -433,14 +488,23 @@ namespace ChemistryLab.UI
                 if (infoTitleText) infoTitleText.text = title;
                 if (infoMessageText) infoMessageText.text = message;
                 if (infoEquationText) infoEquationText.text = equation;
-                PlayStateTransition(PresentationState.Success);
+                PlayStateTransition(PresentationState.Active);
             }
 
             if (_hideInfo != null) StopCoroutine(_hideInfo);
-            _hideInfo = StartCoroutine(HideDelay(infoPanel, 6f));
+            if (infoAutoHideDuration > 0f)
+                _hideInfo = StartCoroutine(HideDelay(infoPanel, infoAutoHideDuration, false));
         }
 
-        public void HideInfo() { if (infoPanel) infoPanel.SetActive(false); }
+        public void HideInfo()
+        {
+            if (infoPanel) infoPanel.SetActive(false);
+            if (_hideInfo != null)
+            {
+                StopCoroutine(_hideInfo);
+                _hideInfo = null;
+            }
+        }
         public void ShowQAAnswer(string answer) { if (answerText) answerText.text = answer; if (statusText) statusText.text = ""; }
         public void ShowQAStatus(string status) { if (statusText) statusText.text = status; }
 
@@ -479,17 +543,56 @@ namespace ChemistryLab.UI
             }
         }
 
-        private IEnumerator HideDelay(GameObject panel, float delay)
+        private IEnumerator HideDelay(GameObject panel, float delay, bool warning)
         {
             yield return new WaitForSecondsRealtime(delay);
+            if (warning)
+            {
+                // A danger controller owns the confirmation boundary. Keep the
+                // companion warning visible until that active condition resolves.
+                while (IsWarningConditionActive())
+                    yield return new WaitForSecondsRealtime(0.25f);
+                if (_state == PresentationState.Critical) yield break;
+            }
             if (panel) panel.SetActive(false);
+            if (warning) _hideWarning = null;
+            else _hideInfo = null;
+        }
+
+        private static bool IsWarningConditionActive()
+        {
+            ChemistryLab.AI.DangerWarningController danger =
+                ServiceLocator.Get<ChemistryLab.AI.DangerWarningController>();
+            if (danger == null || !danger.IsAwaitingConfirmation()) return false;
+            ChemistryLab.Core.DangerWarningEvent current = danger.GetCurrentDangerEvent();
+            return current != null &&
+                   (current.level == ChemistryLab.Core.DangerLevel.Warning ||
+                    current.level == ChemistryLab.Core.DangerLevel.Critical);
+        }
+
+        private static bool IsCriticalWarning(string message)
+        {
+            ChemistryLab.AI.DangerWarningController danger =
+                ServiceLocator.Get<ChemistryLab.AI.DangerWarningController>();
+            if (danger != null && danger.IsAwaitingConfirmation())
+            {
+                ChemistryLab.Core.DangerWarningEvent current = danger.GetCurrentDangerEvent();
+                if (current != null && current.level == ChemistryLab.Core.DangerLevel.Critical)
+                    return true;
+            }
+            if (string.IsNullOrEmpty(message)) return false;
+            return message.IndexOf("critical", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   message.IndexOf("高危", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   message.IndexOf("危险", System.StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         public void AttachToCamera(Transform cameraTransform, float distance = 2f, float height = 0.5f)
         {
             if (mainPanel == null || cameraTransform == null) return;
-            Vector3 target = cameraTransform.position + cameraTransform.forward * distance;
-            target.y = cameraTransform.position.y + height;
+            Vector3 target = cameraTransform.position +
+                             cameraTransform.forward * distance +
+                             cameraTransform.right * cameraViewOffset.x +
+                             cameraTransform.up * (height + cameraViewOffset.y);
             mainPanel.transform.position = target;
             mainPanel.transform.rotation = Quaternion.LookRotation(mainPanel.transform.position - cameraTransform.position);
         }

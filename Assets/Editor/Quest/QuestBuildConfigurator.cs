@@ -19,7 +19,7 @@ namespace ChemistryLab.EditorTools
     /// </summary>
     public static class QuestBuildConfigurator
     {
-        public const string AndroidPackageName = "com.chemvr.lab";
+        public const string AndroidPackageName = ChemVRAndroidBuilder.BundleId;
 
         [MenuItem("Tools/VR化学实验室/Quest 构建/① 修复 Quest 构建配置")]
         public static void Configure()

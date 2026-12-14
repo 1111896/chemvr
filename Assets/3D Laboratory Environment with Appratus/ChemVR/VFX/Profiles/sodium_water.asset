@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 06e8609e63339e465dea046f54971d6f, type: 3}
+  m_Name: sodium_water
+  m_EditorClassIdentifier: 
+  reactionId: sodium_water
+  title: sodium_water
+  chartProfile: 
+  vfxPrefab: {fileID: 6431657136762987454, guid: f9dfdceec9b10eb44a39b75ad0c41da4, type: 3}
+  duration: 4
+  primaryColor: {r: 1, g: 0.6, b: 0.1, a: 1}
+  secondaryColor: {r: 1, g: 1, b: 1, a: 1}
+  heatIntensity: 1.1
+  sfx: 10
+  hapticPattern: strong
+  lightFlash: 1

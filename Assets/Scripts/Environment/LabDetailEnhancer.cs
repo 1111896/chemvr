@@ -16,6 +16,7 @@ namespace ChemistryLab.Environment
         private static void AutoCreate()
         {
             if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
+            if (ChemistryLab.Core.ChemVRVisualQualityDirector.IsVisualAuthorityActive) return;
             if (_instance != null || FindObjectOfType<LabDetailEnhancer>() != null) return;
             var go = new GameObject("LabDetailEnhancer");
             DontDestroyOnLoad(go);
@@ -33,7 +34,6 @@ namespace ChemistryLab.Environment
             AddVentilationDucts();
             AddCableTrays();
             AddTableLabels();
-            AddFloorReflection();
             AddWallTrim();
 
             Debug.Log("[ChemVR][环境] 实验室细节增强完成");
@@ -184,10 +184,13 @@ namespace ChemistryLab.Environment
             reflectFloor.transform.position = new Vector3(0f, 0.01f, 0f);
             reflectFloor.transform.localScale = new Vector3(6f, 1f, 6f);
 
-            var mat = new Material(Shader.Find("Standard"));
-            mat.color = new Color(0.1f, 0.12f, 0.15f, 1f);
-            mat.SetFloat("_Metallic", 0.3f);
-            mat.SetFloat("_Glossiness", 0.9f);
+            var shader = Shader.Find("Standard") ??
+                         Shader.Find("Unlit/Color");
+            if (shader == null) return;
+            var mat = new Material(shader);
+            mat.color = new Color(0.16f, 0.2f, 0.22f, 1f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.45f);
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.72f);
             reflectFloor.GetComponent<Renderer>().material = mat;
             Destroy(reflectFloor.GetComponent<Collider>());
         }

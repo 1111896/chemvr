@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   reactionId: catalytic_h2o2
   title: catalytic_h2o2
-  chartProfile: temperature
+  chartProfile: gas_flow
   vfxPrefab: {fileID: 5558539866832369159, guid: 7a054a5d3976c547564c4dce16eeeeb9, type: 3}
   duration: 5
   primaryColor: {r: 1, g: 1, b: 1, a: 1}

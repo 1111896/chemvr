@@ -18,6 +18,7 @@ namespace ChemistryLab.Environment
         private static void AutoCreate()
         {
             if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
+            if (ChemistryLab.Core.ChemVRVisualQualityDirector.IsVisualAuthorityActive) return;
             if (_instance != null || FindObjectOfType<LabEnvironmentEnhancer>() != null) return;
             var go = new GameObject("LabEnvironmentEnhancer");
             DontDestroyOnLoad(go);
@@ -33,7 +34,6 @@ namespace ChemistryLab.Environment
             CreateWallShelves();
             CreateHangingLamps();
             CreateSafetyPosters();
-            CreateFloorGridGlow();
             CreateAmbientSteam();
             CreateLabEquipmentDetails();
 
@@ -63,7 +63,7 @@ namespace ChemistryLab.Environment
             shelf.name = "WallShelf";
             shelf.transform.position = pos;
             shelf.transform.localScale = scale;
-            SetMaterial(shelf, new Color(0.4f, 0.35f, 0.3f, 1f), metallic: 0.3f, smoothness: 0.5f);
+            SetMaterial(shelf, new Color(0.22f, 0.27f, 0.29f, 1f), metallic: 0.45f, smoothness: 0.65f);
             _spawned.Add(shelf);
         }
 
@@ -76,7 +76,7 @@ namespace ChemistryLab.Environment
 
             // 瓶身（玻璃）
             Renderer bottleRenderer = bottle.GetComponent<Renderer>();
-            var mat = CreateMaterialWithFallback(new[] { "Standard", "Universal Render Pipeline/Lit", "Unlit/Color" }, bottleRenderer != null ? bottleRenderer.sharedMaterial : null);
+            var mat = CreateMaterialWithFallback(new[] { "Standard", "Unlit/Color" }, bottleRenderer != null ? bottleRenderer.sharedMaterial : null);
             if (mat != null)
             {
                 if (mat.HasProperty("_Color")) mat.color = new Color(0.9f, 0.95f, 1f, 0.3f);
@@ -91,7 +91,7 @@ namespace ChemistryLab.Environment
             liquid.transform.localPosition = new Vector3(0, -0.02f, 0);
             liquid.transform.localScale = new Vector3(0.8f, 0.5f, 0.8f);
             Renderer liquidRenderer = liquid.GetComponent<Renderer>();
-            var liquidMat = CreateMaterialWithFallback(new[] { "Standard", "Universal Render Pipeline/Lit", "Unlit/Color" }, liquidRenderer != null ? liquidRenderer.sharedMaterial : null);
+            var liquidMat = CreateMaterialWithFallback(new[] { "Standard", "Unlit/Color" }, liquidRenderer != null ? liquidRenderer.sharedMaterial : null);
             if (liquidMat != null)
             {
                 if (liquidMat.HasProperty("_Color")) liquidMat.color = liquidColor;
@@ -135,7 +135,7 @@ namespace ChemistryLab.Environment
                 light.transform.position = pos + Vector3.down * 0.1f;
                 light.type = LightType.Point;
                 light.color = new Color(1f, 0.95f, 0.8f);
-                light.intensity = 1.5f;
+                light.intensity = 0.58f;
                 light.range = 3f;
                 _spawned.Add(light.gameObject);
             }
@@ -154,7 +154,7 @@ namespace ChemistryLab.Environment
                 poster.transform.localScale = new Vector3(0.5f, 0.35f, 1f);
 
                 Renderer posterRenderer = poster.GetComponent<Renderer>();
-                var mat = CreateMaterialWithFallback(new[] { "Unlit/Texture", "Universal Render Pipeline/Unlit", "Sprites/Default", "Unlit/Color" }, posterRenderer != null ? posterRenderer.sharedMaterial : null);
+                var mat = CreateMaterialWithFallback(new[] { "Unlit/Texture", "Sprites/Default", "Unlit/Color" }, posterRenderer != null ? posterRenderer.sharedMaterial : null);
                 if (mat != null)
                 {
                     if (mat.HasProperty("_Color")) mat.color = new Color(0.95f, 0.9f, 0.8f, 1f);
@@ -175,7 +175,7 @@ namespace ChemistryLab.Environment
             var filter = grid.AddComponent<MeshFilter>();
             filter.mesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
 
-            var mat = CreateMaterialWithFallback(new[] { "Unlit/Transparent", "Universal Render Pipeline/Unlit", "Sprites/Default", "Unlit/Color" }, renderer.sharedMaterial);
+            var mat = CreateMaterialWithFallback(new[] { "Unlit/Transparent", "Sprites/Default", "Unlit/Color" }, renderer.sharedMaterial);
             if (mat != null)
             {
                 if (mat.HasProperty("_Color")) mat.color = new Color(0.1f, 0.6f, 0.8f, 0.05f);
@@ -240,7 +240,7 @@ namespace ChemistryLab.Environment
         {
             var renderer = go.GetComponent<Renderer>();
             if (renderer == null) return;
-            var mat = CreateMaterialWithFallback(new[] { "Standard", "Universal Render Pipeline/Lit", "Unlit/Color" }, renderer.sharedMaterial);
+            var mat = CreateMaterialWithFallback(new[] { "Standard", "Unlit/Color" }, renderer.sharedMaterial);
             if (mat == null) return;
             if (mat.HasProperty("_Color")) mat.color = color;
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);

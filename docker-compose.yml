@@ -1,0 +1,83 @@
+services:
+  qdrant:
+    image: ghcr.io/qdrant/qdrant/qdrant:v1.20.0
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/qdrant/qdrant", "--version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    volumes:
+      - qdrant-data:/qdrant/storage
+    networks: [chemvr]
+
+  python-ai:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    environment:
+      CHEMVR_HOST: 0.0.0.0
+      CHEMVR_PORT: 8090
+      JAVA_FORWARD_URL: http://java:8080
+      QDRANT_URL: http://qdrant:6333
+      RAG_COLLECTION: ${CHEMVR_MENTOR_COLLECTION:-chemvr_mentor_observations}
+      RAG_DOCUMENTS_DIR: /app/data/knowledge
+      HF_ENDPOINT: https://hf-mirror.com
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ./backend/data:/app/data
+      - ./backend/models:/app/models
+      - ./deploy/mentor-knowledge:/app/data/knowledge
+    networks: [chemvr]
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+
+  java:
+    build:
+      context: ./chemvr-springboot
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_AUTOCONFIGURE_EXCLUDE: "org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration"
+      MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: "readinessState,db,pythonAi,diskSpace"
+      CHEMVR_AI_PYTHON_URL: http://python-ai:8090
+      VOSK_MODEL_PATH: /app/models/vosk-model-small-cn-0.22
+      JAVA_OPTS: ""
+    ports:
+      # Keep the WSL-published service on Windows loopback. The login task
+      # installs a portproxy for the current WLAN address so Quest devices
+      # can still use http://<pc-lan-ip>:8080.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./chemvr-springboot/data:/app/data
+      - ./backend/models:/app/models:ro
+    networks: [chemvr]
+    depends_on:
+      python-ai:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/actuator/health/liveness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+
+networks:
+  chemvr:
+    driver: bridge
+
+volumes:
+  qdrant-data:
+    name: chemvr-qdrant-data

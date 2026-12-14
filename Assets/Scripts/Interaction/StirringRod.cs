@@ -51,6 +51,21 @@ namespace ChemistryLab.Interaction
             _stirred.Clear();
         }
 
+        /// <summary>
+        /// Performs one clearly visible desktop teaching stroke without
+        /// pretending that a different step was completed. The caller passes
+        /// the current receiving liquid so the same monitor and flow checks
+        /// as the physical rod path are used.
+        /// </summary>
+        public bool TryDesktopStir(LiquidContainer container)
+        {
+            if (container == null || container.volume <= 0f) return false;
+            float speed = Mathf.Clamp(stirSpeedThreshold + 0.35f, 0.8f, maxStirSpeed);
+            container.OnStir(speed);
+            ServiceLocator.Get<ExperimentMonitor>()?.CheckStirAction(container, speed);
+            return true;
+        }
+
         void Update()
         {
             if (_grab == null) _grab = GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();

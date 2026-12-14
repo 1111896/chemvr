@@ -12,13 +12,13 @@ namespace ChemistryLab.Core
         [Header("Server")]
         public string serverUrl = "http://localhost:8080";
         [Tooltip("Quest/PICO 真机访问电脑后端的局域网地址。PC/编辑器仍使用 serverUrl。")]
-        public string androidServerUrl = "http://172.24.44.108:8080";
+        public string androidServerUrl = "http://172.24.214.29:8080";
         public string apiPrefix = "/api/v1/vr";
 
         [Header("AI Auxiliary Server")]
         [Tooltip("Python AI/TTS 服务地址；Java 业务数据仍通过 serverUrl 写入数据库。")]
         public string aiServerUrl = "http://localhost:8090";
-        public string androidAiServerUrl = "http://172.24.44.108:8090";
+        public string androidAiServerUrl = "http://172.24.214.29:8090";
 
         [Header("Student")]
         public string studentId = "2024001";
@@ -41,7 +41,8 @@ namespace ChemistryLab.Core
         public string VoiceRecognizeUrl => $"{EffectiveServerUrl}{apiPrefix}/speech/recognize";
         public string SpeechRecognizeUrl => $"{EffectiveServerUrl}{apiPrefix}/speech/recognize";
         public string SpeechStreamUrl => $"{EffectiveServerUrl}{apiPrefix}/speech/stream";
-        public string TtsUrl => $"{EffectiveAiServerUrl}/api/vr/tts/speak";
+        public string SpeechStatusUrl => $"{EffectiveServerUrl}{apiPrefix}/speech/status";
+        public string TtsUrl => $"{EffectiveServerUrl}{apiPrefix}/tts/speak";
 
         private string SelectRuntimeUrl(string desktopUrl, string androidUrl)
         {
@@ -57,6 +58,7 @@ namespace ChemistryLab.Core
         public float hintDelay = 15f;
         public float detailedHintDelay = 30f;
         public float webRequestTimeout = 5f;
+        [Min(10f)] public float qaRequestTimeoutSeconds = 60f;
 
         [Header("Recognition")]
         public bool enableLocalVoiceRecognition = true;

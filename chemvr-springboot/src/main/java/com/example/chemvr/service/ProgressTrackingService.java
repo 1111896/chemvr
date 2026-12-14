@@ -3,6 +3,7 @@ package com.example.chemvr.service;
 import com.example.chemvr.entity.ProgressUpdate;
 import com.example.chemvr.model.ExperimentProgressEntity;
 import com.example.chemvr.repository.ExperimentProgressRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,11 +13,14 @@ import java.util.Optional;
 
 @Service
 public class ProgressTrackingService {
-    private static final long LIVE_WINDOW_SECONDS = 45;
     private final ExperimentProgressRepository progressRepository;
+    private final long liveWindowSeconds;
 
-    public ProgressTrackingService(ExperimentProgressRepository progressRepository) {
+    public ProgressTrackingService(
+            ExperimentProgressRepository progressRepository,
+            @Value("${chemvr.progress.live-window-seconds:45}") long liveWindowSeconds) {
         this.progressRepository = progressRepository;
+        this.liveWindowSeconds = liveWindowSeconds;
     }
 
     @Transactional
@@ -68,7 +72,7 @@ public class ProgressTrackingService {
      * show a just-finished result without resurrecting old classroom data.
      */
     public List<ExperimentProgressEntity> getRecentProgress() {
-        LocalDateTime cutoff = LocalDateTime.now().minusSeconds(LIVE_WINDOW_SECONDS);
+        LocalDateTime cutoff = LocalDateTime.now().minusSeconds(liveWindowSeconds);
         return progressRepository.findAllByOrderByUpdatedAtDesc().stream()
                 .filter(progress -> progress != null)
                 .filter(progress -> progress.getUpdatedAt() != null

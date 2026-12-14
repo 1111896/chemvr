@@ -21,7 +21,7 @@ namespace ChemistryLab.UI
     {
         [Header("Placement")]
         [Tooltip("大屏在实验桌后方的偏移（相对交互实验桌中心）")]
-        public Vector3 wallOffset = new Vector3(0f, 1.35f, 1.30f);
+        public Vector3 wallOffset = new Vector3(2.20f, 1.05f, 0.85f);
         [Tooltip("大屏面朝 -Z（面向学生/评委）")]
         public bool faceNegativeZ = true;
         [Tooltip("允许大屏跟随主相机轻微转动（演示模式更利于评委观看）")]
@@ -149,7 +149,7 @@ namespace ChemistryLab.UI
             var go = new GameObject("ChemVR Data Wall", typeof(Canvas), typeof(CanvasScaler));
             go.transform.SetParent(transform, false);
             go.transform.position = _wallPosition;
-            if (faceNegativeZ) go.transform.rotation = Quaternion.LookRotation(Vector3.forward);
+            if (faceNegativeZ) go.transform.rotation = Quaternion.LookRotation(Vector3.back);
 
             _canvas = go.GetComponent<Canvas>();
             _canvas.renderMode = RenderMode.WorldSpace;

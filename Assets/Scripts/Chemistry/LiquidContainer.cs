@@ -68,7 +68,13 @@ namespace ChemistryLab
         private Material liquidMaterial;
         private Coroutine stirDecayCoroutine;
         private float liquidBaseLocalY;
+        private float liquidFullLocalScaleY;
         private bool liquidBaseCaptured;
+        private Color reactionTintFrom;
+        private float reactionTintStartedAt;
+        private float reactionTintDuration;
+        private float reactionPulseStartedAt;
+        private float reactionPulseStrength;
 
         public System.Action<LiquidContainer> onLiquidChanged;
 
@@ -81,6 +87,26 @@ namespace ChemistryLab
                 liquidMaterial = liquidRenderer.material;
                 UpdateVisuals();
             }
+        }
+
+        private void LateUpdate()
+        {
+            if (liquidRenderer == null || liquidMaterial == null ||
+                liquidMeshTransform == null || volume <= 0.01f)
+                return;
+
+            // Keep the liquid plane level during a pour and continuously expose
+            // temperature/stirring changes to the shader without touching state.
+            if (Vector3.Angle(transform.up, Vector3.up) > 0.5f)
+            {
+                Vector3 forward = Vector3.ProjectOnPlane(
+                    transform.forward, Vector3.up);
+                if (forward.sqrMagnitude > 0.0001f)
+                    liquidMeshTransform.rotation =
+                        Quaternion.LookRotation(forward.normalized, Vector3.up);
+            }
+
+            UpdateLiquidShaderProperties(GetDisplayColor());
         }
 
         /// <summary>
@@ -117,6 +143,7 @@ namespace ChemistryLab
         {
             if (liquidMeshTransform == null || liquidBaseCaptured) return;
             liquidBaseLocalY = liquidMeshTransform.localPosition.y;
+            liquidFullLocalScaleY = liquidMeshTransform.localScale.y;
             liquidBaseCaptured = true;
         }
 
@@ -289,21 +316,27 @@ namespace ChemistryLab
         {
             if (renderer == null) return;
 
-            Shader shader = Shader.Find("Standard");
-            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
+            Shader shader = Shader.Find("ChemVR/Liquid");
+            if (shader == null) shader = Shader.Find("Standard");
             if (shader == null) shader = Shader.Find("Diffuse");
             if (shader == null) return;
 
             Material material = new Material(shader);
-            material.color = color == Color.clear ? new Color(0.8f, 0.85f, 0.9f, 0.55f) : color;
-            material.SetFloat("_Mode", 3f);
-            material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            material.SetInt("_ZWrite", 0);
-            material.DisableKeyword("_ALPHATEST_ON");
-            material.EnableKeyword("_ALPHABLEND_ON");
-            material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            material.renderQueue = 3000;
+            Color displayColor = color == Color.clear
+                ? new Color(0.8f, 0.85f, 0.9f, 0.55f)
+                : color;
+            material.color = displayColor;
+            if (material.HasProperty("_Color"))
+                material.SetColor("_Color", displayColor);
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", displayColor);
+            if (material.HasProperty("_MeniscusWidth"))
+                material.SetFloat("_MeniscusWidth", 0.22f);
+            if (material.HasProperty("_Density"))
+                material.SetFloat("_Density", 2.2f);
+            if (material.HasProperty("_RippleStrength"))
+                material.SetFloat("_RippleStrength", 0.25f);
+            material.renderQueue = 3001;
             renderer.sharedMaterial = material;
         }
 
@@ -336,6 +369,7 @@ namespace ChemistryLab
 
         public void AddLiquid(LiquidType addedType, float addedVolume, Color color, bool suppressDangerWarning)
         {
+            reactionTintDuration = 0f;
             if (type == LiquidType.None || type == addedType)
             {
                 type = addedType;
@@ -359,6 +393,8 @@ namespace ChemistryLab
                 volume = 0;
                 type = LiquidType.None;
                 liquidColor = Color.clear;
+                reactionPulseStrength = 0f;
+                reactionTintDuration = 0f;
             }
             UpdateVisuals();
             onLiquidChanged?.Invoke(this);
@@ -369,10 +405,38 @@ namespace ChemistryLab
         {
             float totalVolume = volume + otherVolume;
             liquidColor = Color.Lerp(liquidColor, otherColor, otherVolume / totalVolume);
-
-            ChemicalReaction.CheckReaction(this, otherType, otherVolume, suppressDangerWarning);
-
             volume = Mathf.Min(totalVolume, maxVolume);
+            UpdateVisuals();
+            ChemicalReaction.CheckReaction(this, otherType, otherVolume, suppressDangerWarning);
+        }
+
+        public void AnimateReactionTint(Color previousColor, float duration)
+        {
+            reactionTintFrom = VisibleColor(previousColor);
+            reactionTintStartedAt = Time.unscaledTime;
+            reactionTintDuration = Mathf.Max(0f, duration);
+        }
+
+        public void AnimateReactionSurface(float strength)
+        {
+            reactionPulseStartedAt = Time.unscaledTime;
+            reactionPulseStrength = Mathf.Clamp01(strength);
+        }
+
+        private static Color VisibleColor(Color color) => color == Color.clear
+            ? new Color(0.72f, 0.84f, 0.96f, 0.5f) : color;
+
+        private Color GetDisplayColor()
+        {
+            Color target = VisibleColor(liquidColor);
+            if (reactionTintDuration <= 0f) return target;
+            float t = (Time.unscaledTime - reactionTintStartedAt) / reactionTintDuration;
+            if (t >= 1f)
+            {
+                reactionTintDuration = 0f;
+                return target;
+            }
+            return Color.Lerp(reactionTintFrom, target, Mathf.SmoothStep(0f, 1f, t));
         }
 
         public void UpdateVisuals()
@@ -380,11 +444,6 @@ namespace ChemistryLab
             if (liquidRenderer != null)
             {
                 liquidRenderer.gameObject.SetActive(volume > 0.01f);
-
-                if (liquidMaterial != null)
-                {
-                    liquidMaterial.color = liquidColor;
-                }
 
                 if (liquidMeshTransform != null)
                 {
@@ -395,8 +454,74 @@ namespace ChemistryLab
                     liquidMeshTransform.localPosition = pos;
 
                     Vector3 scale = liquidMeshTransform.localScale;
-                    scale.y = Mathf.Lerp(0.01f, 1f, fillRatio);
+                    scale.y = liquidFullLocalScaleY * Mathf.Lerp(0.01f, 1f, fillRatio);
                     liquidMeshTransform.localScale = scale;
+
+                    // Keep the liquid surface level while the container tilts for pouring.
+                    if (Vector3.Angle(transform.up, Vector3.up) > 0.5f)
+                    {
+                        Vector3 forward = Vector3.ProjectOnPlane(
+                            transform.forward, Vector3.up);
+                        if (forward.sqrMagnitude > 0.0001f)
+                            liquidMeshTransform.rotation =
+                                Quaternion.LookRotation(forward.normalized, Vector3.up);
+                    }
+                }
+                UpdateLiquidShaderProperties(GetDisplayColor());
+            }
+        }
+
+        private void UpdateLiquidShaderProperties(Color displayColor)
+        {
+            if (liquidMaterial == null) return;
+
+            bool spatialMix = liquidMaterial.HasProperty("_MixProgress");
+            if (spatialMix)
+            {
+                float mix = reactionTintDuration > 0f
+                    ? Mathf.Clamp01((Time.unscaledTime - reactionTintStartedAt) / reactionTintDuration) : 1f;
+                liquidMaterial.SetFloat("_MixProgress", mix);
+                liquidMaterial.SetColor("_MixFrom", reactionTintFrom);
+                displayColor = VisibleColor(liquidColor);
+            }
+            if (liquidMaterial.HasProperty("_Color"))
+                liquidMaterial.SetColor("_Color", displayColor);
+
+            if (liquidMaterial.HasProperty("_DepthColor"))
+            {
+                liquidMaterial.SetColor("_DepthColor", new Color(
+                    displayColor.r * 0.42f,
+                    displayColor.g * 0.42f,
+                    displayColor.b * 0.58f,
+                    1f));
+            }
+
+            if (liquidMaterial.HasProperty("_Heat"))
+                liquidMaterial.SetFloat("_Heat", Mathf.InverseLerp(25f, 100f, temperature));
+
+            if (liquidMaterial.HasProperty("_RippleStrength"))
+                liquidMaterial.SetFloat(
+                    "_RippleStrength", Mathf.Clamp01(0.2f + stirAmount * 0.08f));
+
+            if (liquidMaterial.HasProperty("_Wave"))
+                liquidMaterial.SetFloat(
+                    "_Wave", Mathf.Lerp(0.002f, 0.018f, Mathf.Clamp01(stirAmount * 0.08f)));
+
+            if (liquidMaterial.HasProperty("_SurfaceLevel") &&
+                liquidMeshTransform != null)
+            {
+                Bounds bounds = liquidRenderer.bounds;
+                liquidMaterial.SetFloat("_SurfaceLevel", bounds.max.y);
+                if (spatialMix)
+                {
+                    Vector3 center = bounds.center;
+                    liquidMaterial.SetVector("_ReactionField", new Vector4(
+                        center.x, center.z, Mathf.Max(0.012f, bounds.extents.x),
+                        Mathf.Max(0.012f, bounds.extents.z)));
+                    liquidMaterial.SetFloat("_ReactionDepth", Mathf.Max(0.02f, bounds.size.y));
+                    float age = Mathf.Clamp01((Time.unscaledTime - reactionPulseStartedAt) / 2.2f);
+                    liquidMaterial.SetVector("_SurfacePulse",
+                        new Vector4(age, reactionPulseStrength * (1f - age) * (1f - age), 0f, 0f));
                 }
             }
         }

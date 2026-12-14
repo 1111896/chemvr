@@ -3,104 +3,136 @@ using UnityEngine;
 namespace ChemistryLab.VFX
 {
     /// <summary>
-    /// 简单Bloom后处理：内置渲染管线下的屏幕空间光晕效果。
-    /// 提取亮部 → 高斯模糊 → 叠加回原图，让发光的器材/灯光/反应有光晕。
-    /// 自动挂到主相机上。
+    /// Built-in Render Pipeline 下的轻量 Bloom 与 ACES 近似调色。
+    /// 只使用临时 RenderTexture，不使用 GrabPass，适合 XR 单通道立体渲染。
     /// </summary>
     [RequireComponent(typeof(Camera))]
-    public class SimpleBloom : MonoBehaviour
+    public sealed class SimpleBloom : MonoBehaviour
     {
-        [Range(0f, 1f)] public float threshold = 0.55f;
-        [Range(0f, 3f)] public float intensity = 1.2f;
-        [Range(1, 6)] public int blurIterations = 3;
-        [Range(1, 4)] public int downsample = 2;
+        /// <summary>亮部提取阈值。</summary>
+        [Range(0f, 2f)]
+        public float threshold = 1.1f;
+
+        /// <summary>叠加回原图的 Bloom 强度。</summary>
+        [Range(0f, 0.35f)]
+        public float intensity = 0.12f;
+
+        /// <summary>高斯模糊迭代次数。</summary>
+        [Range(1, 4)]
+        public int blurIterations = 2;
+
+        /// <summary>亮部纹理降采样倍率。</summary>
+        [Range(1, 4)]
+        public int downsample = 2;
+
+        /// <summary>是否在 Bloom 合成后应用 ACES 近似映射。</summary>
+        public bool enableTonemapping = true;
 
         private Material _bloomMaterial;
-        private Camera _cam;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
         {
-            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
-            var go = new GameObject("BloomHelper");
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled)
+                return;
+
+            GameObject go = new GameObject("ChemVR Built-in Post Process Helper");
             go.AddComponent<BloomHelper>();
         }
 
-        private class BloomHelper : MonoBehaviour
+        private sealed class BloomHelper : MonoBehaviour
         {
-            void Start()
+            private void Start()
             {
                 Invoke(nameof(Attach), 1.2f);
             }
 
-            void Attach()
+            private void Attach()
             {
-                var cam = Camera.main;
-                if (cam != null && cam.GetComponent<SimpleBloom>() == null)
-                {
-                    cam.gameObject.AddComponent<SimpleBloom>();
-                    Debug.Log("[ChemVR][Bloom] 后处理光晕已启用");
-                }
+                Camera camera = Camera.main;
+                if (camera != null && camera.GetComponent<SimpleBloom>() == null)
+                    camera.gameObject.AddComponent<SimpleBloom>();
+
                 Destroy(gameObject);
             }
         }
 
-        void Awake()
+        private void Awake()
         {
-            _cam = GetComponent<Camera>();
             Shader bloomShader = Resources.Load<Shader>("ChemVRBloom");
             if (bloomShader != null)
             {
-                _bloomMaterial = new Material(bloomShader);
+                _bloomMaterial = new Material(bloomShader)
+                {
+                    hideFlags = HideFlags.HideAndDontSave
+                };
             }
             else
             {
-                Debug.LogWarning("[ChemVR][Bloom] Bloom Shader未找到，后处理已禁用");
+                Debug.LogWarning("[ChemVR][Bloom] 未找到 ChemVRBloom，屏幕后处理已禁用。");
             }
         }
 
-        void OnRenderImage(RenderTexture source, RenderTexture destination)
+        private void OnRenderImage(RenderTexture source, RenderTexture destination)
         {
-            if (_bloomMaterial == null)
+            if (_bloomMaterial == null || source == null || destination == null)
             {
                 Graphics.Blit(source, destination);
                 return;
             }
 
-            int width = source.width / downsample;
-            int height = source.height / downsample;
+            int scale = Mathf.Clamp(downsample, 1, 4);
+            int width = Mathf.Max(1, source.width / scale);
+            int height = Mathf.Max(1, source.height / scale);
 
             _bloomMaterial.SetFloat("_Threshold", threshold);
             _bloomMaterial.SetFloat("_Intensity", intensity);
 
-            // Pass 0: 亮部提取
-            RenderTexture bright = RenderTexture.GetTemporary(width, height, 0, source.format);
-            Graphics.Blit(source, bright, _bloomMaterial, 0);
+            RenderTexture combined = RenderTexture.GetTemporary(
+                source.width, source.height, 0, source.format);
 
-            // Pass 1+2: 高斯模糊（多轮）
-            RenderTexture blurA = RenderTexture.GetTemporary(width, height, 0, source.format);
-            RenderTexture blurB = RenderTexture.GetTemporary(width, height, 0, source.format);
-
-            Graphics.Blit(bright, blurA);
-            for (int i = 0; i < blurIterations; i++)
+            if (intensity > 0.001f)
             {
-                Graphics.Blit(blurA, blurB, _bloomMaterial, 1); // 水平
-                Graphics.Blit(blurB, blurA, _bloomMaterial, 2); // 垂直
+                RenderTexture bright = RenderTexture.GetTemporary(
+                    width, height, 0, source.format);
+                RenderTexture blurA = RenderTexture.GetTemporary(
+                    width, height, 0, source.format);
+                RenderTexture blurB = RenderTexture.GetTemporary(
+                    width, height, 0, source.format);
+
+                Graphics.Blit(source, bright, _bloomMaterial, 0);
+                Graphics.Blit(bright, blurA);
+                int iterations = Mathf.Clamp(blurIterations, 1, 4);
+                for (int i = 0; i < iterations; i++)
+                {
+                    Graphics.Blit(blurA, blurB, _bloomMaterial, 1);
+                    Graphics.Blit(blurB, blurA, _bloomMaterial, 2);
+                }
+
+                Graphics.Blit(source, combined);
+                Graphics.Blit(blurA, combined, _bloomMaterial, 3);
+
+                RenderTexture.ReleaseTemporary(blurB);
+                RenderTexture.ReleaseTemporary(blurA);
+                RenderTexture.ReleaseTemporary(bright);
+            }
+            else
+            {
+                Graphics.Blit(source, combined);
             }
 
-            RenderTexture.ReleaseTemporary(blurB);
-            RenderTexture.ReleaseTemporary(bright);
+            if (enableTonemapping)
+                Graphics.Blit(combined, destination, _bloomMaterial, 4);
+            else
+                Graphics.Blit(combined, destination);
 
-            // 叠加回原图
-            Graphics.Blit(source, destination);
-            Graphics.Blit(blurA, destination, _bloomMaterial, 3); // Additive叠加
-
-            RenderTexture.ReleaseTemporary(blurA);
+            RenderTexture.ReleaseTemporary(combined);
         }
 
-        void OnDestroy()
+        private void OnDestroy()
         {
-            if (_bloomMaterial != null) Destroy(_bloomMaterial);
+            if (_bloomMaterial != null)
+                Destroy(_bloomMaterial);
         }
     }
 }

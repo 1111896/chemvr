@@ -22,13 +22,13 @@ namespace ChemistryLab.UI
         private void Start()
         {
             if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
-            _bubbles = BuildParticle("Atmosphere Bubbles", new Color(0.85f, 0.95f, 1f, 0.55f), 0.035f, 1.4f);
-            _steam = BuildParticle("Atmosphere Steam", new Color(0.92f, 0.94f, 0.96f, 0.30f), 0.16f, 2.4f);
-            _glow = BuildParticle("Atmosphere Glow", new Color(0.30f, 0.85f, 1f, 0.28f), 0.10f, 1.0f);
-            _containerBubbles = BuildParticle("Atmosphere In-Container Bubbles", new Color(0.9f, 0.97f, 1f, 0.6f), 0.025f, 0.9f);
-            ConfigureBubbles(_bubbles, 1.1f, 0.16f, 0.5f, 30);
-            ConfigureSteam(_steam, 1.6f, 0.9f, 0.2f, 12);
-            ConfigureGlow(_glow, 1.4f, 0.7f, 0.4f, 8);
+            _bubbles = BuildParticle("Atmosphere Bubbles", new Color(0.85f, 0.95f, 1f, 0.42f), 0.028f, 1.2f);
+            _steam = BuildParticle("Atmosphere Steam", new Color(0.92f, 0.94f, 0.96f, 0.22f), 0.065f, 1.8f);
+            _glow = BuildParticle("Atmosphere Glow", new Color(0.30f, 0.85f, 1f, 0.12f), 0.035f, 0.8f);
+            _containerBubbles = BuildParticle("Atmosphere In-Container Bubbles", new Color(0.9f, 0.97f, 1f, 0.48f), 0.02f, 0.75f);
+            ConfigureBubbles(_bubbles, 0.8f, 0.12f, 0.5f, 24);
+            ConfigureSteam(_steam, 0.9f, 0.24f, 0.2f, 10);
+            ConfigureGlow(_glow, 0.45f, 0.20f, 0.4f, 6);
             ConfigureContainerBubbles(_containerBubbles, 8f, 0.085f, 0.5f, 16);
 
             ReactionVisualDirector.OnTelemetryChanged += OnTelemetry;
@@ -107,10 +107,11 @@ namespace ChemistryLab.UI
             main.startColor = color;
             main.startSize = size;
             main.startLifetime = life;
+            main.startSpeed = 0f;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.loop = true;
             main.playOnAwake = false;
-            main.maxParticles = 400;
+            main.maxParticles = 180;
 
             var emission = ps.emission;
             emission.enabled = false;
@@ -118,10 +119,8 @@ namespace ChemistryLab.UI
             shape.shapeType = ParticleSystemShapeType.Cone;
             var renderer = ps.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
-            Material material = new Material(Shader.Find("Legacy Shaders/Particles/Alpha Blended") ??
-                                             Shader.Find("Particles/Standard Unlit") ??
-                                             Shader.Find("Sprites/Default"));
-            if (material != null && material.HasProperty("_Color")) material.SetColor("_Color", color);
+            Material material = ChemistryLab.Core.ChemVRMaterialFactory.CreateUnlit(
+                "ChemVR Reaction Atmosphere", color);
             renderer.sharedMaterial = material;
             return ps;
         }
@@ -186,12 +185,12 @@ namespace ChemistryLab.UI
             vel.y = new ParticleSystem.MinMaxCurve(0.25f, 0.5f);
             var size = ps.sizeOverLifetime;
             size.enabled = true;
-            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.35f), new Keyframe(1f, 1.9f)));
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.35f), new Keyframe(1f, 1.25f)));
             var color = ps.colorOverLifetime;
             color.enabled = true;
             var grad = new Gradient();
             grad.SetKeys(new[] { new GradientColorKey(new Color(0.95f, 0.96f, 0.97f, 1f), 0f), new GradientColorKey(new Color(0.92f, 0.94f, 0.96f, 1f), 1f) },
-                         new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.32f, 0.35f), new GradientAlphaKey(0f, 1f) });
+                         new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.22f, 0.35f), new GradientAlphaKey(0f, 1f) });
             color.color = grad;
         }
 

@@ -6,8 +6,6 @@ using UnityEngine;
 
 public static class ChemVRBuildScript
 {
-    private const string AndroidIdentifier = "com.chemvr.lab";
-
     private static string ProjectRoot => Directory.GetParent(Application.dataPath).FullName;
 
     [MenuItem("Tools/VR化学实验室/Build Windows x64")]
@@ -24,15 +22,7 @@ public static class ChemVRBuildScript
     [MenuItem("Tools/VR化学实验室/Build Android APK (Quest/PICO)")]
     public static void BuildAndroidApk()
     {
-        ChemistryLab.EditorTools.QuestBuildValidator.RequireValid();
-        if (string.IsNullOrWhiteSpace(PlayerSettings.GetApplicationIdentifier(BuildTargetGroup.Android)) ||
-            PlayerSettings.GetApplicationIdentifier(BuildTargetGroup.Android) == "{}")
-        {
-            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, AndroidIdentifier);
-        }
-
-        string path = Path.Combine(ProjectRoot, "Builds", "Android", "ChemVR.apk");
-        Build(path, BuildTarget.Android, "Android APK");
+        ChemistryLab.EditorTools.ChemVRAndroidBuilder.BuildApk();
     }
 
     private static void Build(string outputPath, BuildTarget target, string displayName)

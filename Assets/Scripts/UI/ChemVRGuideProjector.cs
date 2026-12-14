@@ -135,11 +135,19 @@ namespace ChemistryLab.UI
         {
             List<ChemVRStationRef> stations = ChemVRStationRef.FindAllStations();
             if (stations.Count == 0) return;
+            bool captureRun = IsCaptureRun();
             try
             {
                 foreach (ChemVRStationRef stationRef in stations)
                 {
                     if (stationRef == null || stationRef.mentorSlot == null) continue;
+                    // The capture composition focuses the acid-dilution bench.
+                    // Do not let the other seven station portraits appear at
+                    // the edges of the desktop mirror and duplicate the mentor.
+                    if (captureRun && !string.Equals(
+                            stationRef.experimentId, "exp_acid_dilution",
+                            StringComparison.OrdinalIgnoreCase))
+                        continue;
                     if (_visuals.Exists(v => v.stationRef == stationRef)) continue;
                     _visuals.Add(BuildStationVisual(stationRef));
                 }
@@ -150,6 +158,15 @@ namespace ChemistryLab.UI
                 _buildFailed = true;
                 Debug.LogError("[ChemVR][VR] Mentor projector disabled after build failure: " + exception.Message, this);
             }
+        }
+
+        private static bool IsCaptureRun()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], "-chemvr-capture", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
         }
 
         private StationVisual BuildStationVisual(ChemVRStationRef stationRef)
@@ -165,7 +182,7 @@ namespace ChemistryLab.UI
 
             Renderer portraitRenderer = quad.GetComponent<Renderer>();
             Material mat = CreateMaterialWithFallback(
-                new[] { "Unlit/Texture", "Universal Render Pipeline/Unlit", "Sprites/Default", "Unlit/Color" },
+                new[] { "Unlit/Texture", "Sprites/Default", "Unlit/Color" },
                 portraitRenderer != null ? portraitRenderer.sharedMaterial : null);
             if (stationRef.mentorPortrait != null)
             {
@@ -204,7 +221,7 @@ namespace ChemistryLab.UI
             glow.transform.localScale = new Vector3(1.1f, 0.03f, 0.7f);
             Renderer glowRenderer = glow.GetComponent<Renderer>();
             Material glowMat = CreateMaterialWithFallback(
-                new[] { "Standard", "Universal Render Pipeline/Lit", "Unlit/Color" },
+                new[] { "Standard", "Unlit/Color" },
                 glowRenderer != null ? glowRenderer.sharedMaterial : null);
             if (glowMat != null)
             {

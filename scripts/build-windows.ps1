@@ -14,12 +14,25 @@ function Resolve-TuanjieEditor {
     param([string]$RequestedPath)
 
     if (-not [string]::IsNullOrWhiteSpace($RequestedPath)) {
-        return [System.IO.Path]::GetFullPath($RequestedPath)
+        $requested = [System.IO.Path]::GetFullPath($RequestedPath)
+        if (-not (Test-Path -LiteralPath $requested -PathType Leaf)) {
+            throw "Tuanjie editor not found: $requested"
+        }
+        return $requested
     }
 
-    $preferred = 'D:\tuanjie\2022.3.62t15\Editor\Tuanjie.exe'
-    if (Test-Path -LiteralPath $preferred) {
-        return $preferred
+    $installRoot = 'D:\tuanjie'
+    if (Test-Path -LiteralPath $installRoot -PathType Container) {
+        $candidate = Get-ChildItem -LiteralPath $installRoot -Directory |
+            Sort-Object Name -Descending |
+            ForEach-Object {
+                $editor = Join-Path $_.FullName 'Editor\Tuanjie.exe'
+                if (Test-Path -LiteralPath $editor -PathType Leaf) { $editor }
+            } |
+            Select-Object -First 1
+        if ($null -ne $candidate) {
+            return [System.IO.Path]::GetFullPath($candidate)
+        }
     }
 
     throw 'Tuanjie editor was not found. Pass -UnityPath "D:\path\to\Editor\Tuanjie.exe".'

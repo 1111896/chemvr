@@ -97,7 +97,7 @@ Unity 业务数据统一走 Java 主服务：Unity 工程 `Assets/Resources/AppC
 | 运行方式                       | Server URL 填什么                                          |
 | -------------------------- | ------------------------------------------------------- |
 | Unity 编辑器 / PC 业务后端 | `http://localhost:8080` |
-| Quest 真机业务后端 | `http://<电脑局域网IP>:8080`；当前 WLAN 地址 `http://172.24.44.108:8080` |
+| Quest 真机业务后端 | `http://<电脑局域网IP>:8080`；运行 `scripts\prepare-lan.ps1` 动态发现当前 WLAN 地址 |
 | Python AI/TTS 辅助服务（可选） | PC `http://localhost:8090`；Quest `http://<电脑局域网IP>:8090` |
 
 真机注意事项：

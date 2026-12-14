@@ -30,6 +30,57 @@
         .sidebar-gradient { background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%); }
         .chart-box { position: relative; height: 260px; }
         .soft-ring { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06); }
+        .connection-stale { color: #f59e0b !important; }
+        .connection-offline { color: #f87171 !important; }
+        @media (max-width: 900px) {
+            body { overflow-x: hidden; }
+            .flex.h-screen { display: block; height: auto; min-height: 100vh; overflow: visible; }
+            aside.w-64 {
+                display: flex !important;
+                width: 100%;
+                height: auto;
+                border-bottom: 1px solid #1e293b;
+            }
+            aside.w-64 > div:first-child,
+            aside.w-64 > div:last-child { display: none; }
+            aside.w-64 nav {
+                display: flex;
+                gap: .25rem;
+                padding: .4rem .65rem;
+                overflow-x: auto;
+                scrollbar-width: thin;
+            }
+            aside.w-64 nav a {
+                flex: 0 0 auto;
+                padding: .55rem .7rem;
+                white-space: nowrap;
+                font-size: .8rem;
+            }
+            main { min-width: 0; overflow: visible; }
+            main > header { position: relative; display: block; padding: 1rem; }
+            main > header > div:first-child { width: 100%; min-width: 0; margin-bottom: .9rem; }
+            main > header > div:last-child { width: 100%; justify-content: flex-start; gap: .5rem; }
+            main > header > div:last-child button { flex: 1 1 auto; min-width: 8rem; }
+            main > header > div:last-child > div { width: 100%; justify-content: space-between; }
+            main > .p-8 { padding: 1rem; }
+            .chart-box { height: 220px; }
+            #integration-panel { padding: 1rem; }
+            #integration-panel .grid { grid-template-columns: 1fr; }
+            table { display: block; overflow-x: auto; white-space: nowrap; }
+        }
+        @media (max-width: 560px) {
+            main > header > div:first-child h2 { white-space: nowrap; font-size: 1.2rem; }
+            main > header > div:first-child p { white-space: normal; }
+            main > header > div:last-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+            main > header > div:last-child button { width: 100%; min-width: 0; justify-content: center; font-size: .75rem; padding: .45rem .55rem; }
+            main > header > div:last-child button:nth-child(n+5) { display: none; }
+            main > header > div:last-child > div { grid-column: 1 / -1; width: auto; min-width: 0; }
+            main > header > div:last-child > div span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .stat-card { padding: 1rem; }
+            .stat-card h3 { font-size: 1.7rem; }
+            .chart-box { height: 190px; }
+            #integration-panel { font-size: .85rem; }
+        }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
@@ -633,10 +684,16 @@
         function setServerConnection(connected, detail) {
             const dot = document.getElementById('server-status-dot');
             const text = document.getElementById('server-status-text');
+            const isStale = !connected && String(detail || '').includes('轮询');
             if (dot) dot.className = connected
                 ? 'w-2 h-2 bg-green-500 rounded-full animate-pulse'
-                : 'w-2 h-2 bg-red-500 rounded-full';
-            if (text) text.textContent = connected ? '后台实时连接' : (detail || '后台连接断开');
+                : isStale ? 'w-2 h-2 bg-amber-400 rounded-full animate-pulse'
+                    : 'w-2 h-2 bg-red-500 rounded-full';
+            if (text) {
+                text.textContent = connected ? '后台实时连接' : (detail || '后台连接断开');
+                text.classList.toggle('connection-stale', isStale);
+                text.classList.toggle('connection-offline', !connected && !isStale);
+            }
         }
 
         function dangerStage(log) {
@@ -1361,7 +1418,8 @@
             const cat = document.getElementById('new-exp-cat').value.trim();
             const diff = parseInt(document.getElementById('new-exp-diff').value) || 2;
             if (!name) { alert('请输入实验名称'); return; }
-            await fetch('/api/v1/experiments/full', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description: desc, category: cat, difficulty: diff, estimatedMinutes: 30, totalSteps: 5 }) });
+            const response = await fetch('/api/v1/experiments/full', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description: desc, category: cat, difficulty: diff, estimatedMinutes: 30, totalSteps: 5 }) });
+            if (!response.ok) { alert('实验创建失败，请检查后台连接或输入内容。'); return; }
             closeModal();
             state.data = await fetchRealtime();
             renderTab('experiments');
@@ -1385,7 +1443,8 @@
             const className = document.getElementById('new-stu-class').value.trim();
             const studentNumber = document.getElementById('new-stu-num').value.trim();
             if (!name || !studentNumber) { alert('姓名和学号不能为空'); return; }
-            await fetch('/api/v1/students/full', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, className, studentNumber }) });
+            const response = await fetch('/api/v1/students/full', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, className, studentNumber }) });
+            if (!response.ok) { alert('学生注册失败，请检查后台连接或输入内容。'); return; }
             closeModal();
             state.data = await fetchRealtime();
             renderTab('students');

@@ -588,16 +588,23 @@ public class SmartQAService {
 
         // 优先调用 Python AI 服务（LLM 大模型），失败降级到本地知识库
         if (pythonAiClient != null && pythonAiClient.isAvailable()) {
-            String llmAnswer = pythonAiClient.askQuestion(
+            PythonAiClient.AnswerResult aiResult = pythonAiClient.askQuestionWithMetadata(
                     question,
                     q.getContext(),
                     q.getStudentId(),
                     q.getExperimentId(),
                     q.getRunId()
             );
-            if (llmAnswer != null && !llmAnswer.isBlank()) {
-                log.debug("LLM 答疑成功: question={}", question);
-                return new QAResponse(llmAnswer, true, "", List.of("AI大模型"), "");
+            if (aiResult != null && !aiResult.getAnswer().isBlank() &&
+                    !"fallback".equals(aiResult.getEngine())) {
+                boolean llm = "llm".equalsIgnoreCase(aiResult.getEngine());
+                log.debug("Python QA 成功: engine={}, question={}", aiResult.getEngine(), question);
+                QAResponse response = new QAResponse(
+                        aiResult.getAnswer(), aiResult.isAccurate(), "",
+                        List.of(llm ? "AI大模型" : "本地知识库"), "");
+                response.setEngine(aiResult.getEngine());
+                response.setUsedRetrieval(aiResult.isUsedRetrieval());
+                return response;
             }
         }
 
@@ -621,10 +628,11 @@ public class SmartQAService {
                 bestMatch.relatedTopics,
                 bestMatch.formula
             );
+            response.setEngine("java-knowledge-base");
             return response;
         }
 
-        return new QAResponse(
+        QAResponse response = new QAResponse(
             "未找到与\"" + question + "\"相关的最佳答案。\n建议：\n" +
             "1. 尝试使用更具体的关键词（如\"浓硫酸\"、\"中和反应\"）\n" +
             "2. 查看教材相关章节\n" +
@@ -634,16 +642,37 @@ public class SmartQAService {
             List.of("浓硫酸", "中和反应", "沉淀", "氧化还原"),
             ""
         );
+        response.setEngine("fallback");
+        return response;
     }
 
     /** 熔断降级：QA 服务异常时返回友好提示，不抛出异常影响主流程 */
     public QAResponse answerFallback(QARequest q, Exception e) {
         log.warn("QA 服务熔断降级，question={}, error={}",
                 q == null ? "null" : q.getQuestion(), e.getMessage());
-        return new QAResponse(
+        QAResponse response = new QAResponse(
             "智能答疑暂时繁忙，请稍后再试，或直接查看实验指导书。",
             false, ""
         );
+        response.setEngine("unavailable");
+        return response;
+    }
+
+    public Map<String, Object> getEngineStatus() {
+        Map<String, Object> health = pythonAiClient == null
+                ? Map.of()
+                : pythonAiClient.getStatus();
+        boolean serviceAvailable = "ok".equalsIgnoreCase(String.valueOf(health.get("status")));
+        boolean llmEnabled = serviceAvailable && Boolean.TRUE.equals(health.get("llm_enabled"));
+        String engine = llmEnabled ? "configured-llm"
+                : serviceAvailable ? "offline-knowledge-base" : "java-knowledge-base";
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("engine", engine);
+        result.put("serviceAvailable", serviceAvailable);
+        result.put("llmEnabled", llmEnabled);
+        result.put("llmModel", llmEnabled ? health.getOrDefault("llm_model", "") : "");
+        result.put("knowledgeBaseSize", getKnowledgeBaseSize());
+        return result;
     }
 
     private int calculateRelevance(String question, String keyword) {

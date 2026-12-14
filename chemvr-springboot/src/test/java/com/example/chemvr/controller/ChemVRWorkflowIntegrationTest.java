@@ -34,7 +34,8 @@ import static org.hamcrest.Matchers.hasItems;
 @TestPropertySource(properties = {
     "spring.datasource.url=jdbc:h2:mem:workflowdb;DB_CLOSE_DELAY=-1;MODE=MySQL",
     "spring.jpa.hibernate.ddl-auto=create-drop",
-    "spring.main.allow-bean-definition-overriding=true"
+    "spring.main.allow-bean-definition-overriding=true",
+    "chemvr.progress.live-window-seconds=180"
 })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ChemVRWorkflowIntegrationTest {
@@ -53,6 +54,36 @@ class ChemVRWorkflowIntegrationTest {
 
     @Autowired
     private QALogRepository qaLogRepository;
+
+    @Test
+    void shouldExposeTeacherManagementActionsAtVersionedPaths() throws Exception {
+        mockMvc.perform(post("/experiments/full")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                              "name": "路由验证实验",
+                              "description": "检查教师端新增课程路径",
+                              "category": "验证",
+                              "difficulty": 2,
+                              "estimatedMinutes": 20,
+                              "totalSteps": 4
+                            }
+                            """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("路由验证实验"));
+
+        mockMvc.perform(post("/students/full")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                              "name": "测试学生",
+                              "className": "高三(1)班",
+                              "studentNumber": "route-test-001"
+                            }
+                            """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentNumber").value("route-test-001"));
+    }
 
     @Test
     void shouldCompleteCoreAiVrWorkflowEndToEnd() throws Exception {

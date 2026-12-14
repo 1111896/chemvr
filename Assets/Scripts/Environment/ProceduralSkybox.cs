@@ -16,6 +16,7 @@ namespace ChemistryLab.Environment
         private static void AutoCreate()
         {
             if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
+            if (ChemistryLab.Core.ChemVRVisualQualityDirector.IsVisualAuthorityActive) return;
             if (_instance != null || FindObjectOfType<ProceduralSkybox>() != null) return;
             var go = new GameObject("ProceduralSkybox");
             DontDestroyOnLoad(go);
@@ -29,7 +30,32 @@ namespace ChemistryLab.Environment
             if (_applied) return;
             _applied = true;
 
-            // 生成天空盒纹理（6面，每面一个渐变）
+            Texture2D hdri = Resources.Load<Texture2D>("ChemVR_VintageMeasuringLab");
+            Shader panoramicShader = Resources.Load<Shader>("ChemVRPanoramic");
+            if (panoramicShader == null) panoramicShader = Shader.Find("Skybox/Panoramic");
+            if (hdri != null && panoramicShader != null)
+            {
+                Material hdriMaterial = new Material(panoramicShader);
+                hdriMaterial.name = "ChemVR Vintage Measuring Lab HDRI";
+                hdriMaterial.SetTexture("_Tex", hdri);
+                // The source panorama is intentionally bright. A restrained
+                // grade keeps glass highlights readable without washing out
+                // the mentor and safety overlays in the desktop mirror.
+                // The panorama is used as a restrained room backdrop, not as
+                // the key light. A cooler grade keeps the windows from
+                // clipping white while the authored bench remains readable.
+                hdriMaterial.SetColor("_Tint", new Color(0.54f, 0.63f, 0.66f, 1f));
+                hdriMaterial.SetFloat("_Exposure", 0.22f);
+                hdriMaterial.SetFloat("_Rotation", 18f);
+                RenderSettings.skybox = hdriMaterial;
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+                RenderSettings.ambientIntensity = 0.52f;
+                RenderSettings.reflectionIntensity = 0.42f;
+                Debug.Log("[ChemVR][天空盒] 已应用 Vintage Measuring Lab HDRI");
+                return;
+            }
+
+            // HDRI 不可用时，继续使用程序化天空盒回退。
             Texture2D skyTex = GenerateSkyTexture(512, 512);
 
             // 创建天空盒材质（用6面天空盒Shader）
@@ -51,12 +77,12 @@ namespace ChemistryLab.Environment
             skyboxMat.SetTexture("_RightTex", skyTex);
             skyboxMat.SetTexture("_UpTex", GenerateTopTexture(512, 512));
             skyboxMat.SetTexture("_DownTex", GenerateBottomTexture(512, 512));
-            skyboxMat.SetFloat("_Exposure", 1.2f);
+            skyboxMat.SetFloat("_Exposure", 0.9f);
             skyboxMat.SetFloat("_Rotation", 0f);
 
             RenderSettings.skybox = skyboxMat;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
-            RenderSettings.ambientIntensity = 1.0f;
+            RenderSettings.ambientIntensity = 0.85f;
             RenderSettings.reflectionIntensity = 0.6f;
 
             Debug.Log("[ChemVR][天空盒] 程序化科技感天空盒已应用");

@@ -1,13 +1,8 @@
-"""TTS 语音合成路由：/api/vr/tts/speak —— 中文女声，双引擎
-
-优先 edge-tts（在线"晓晓"，音质好）；网络不可达时自动降级 pyttsx3
-（Windows SAPI 离线中文女声 Huihui）。返回 audio/mpeg 或 audio/wav。
-"""
+"""中文语音合成。Windows 优先本地 SAPI，失败时尝试 edge-tts。"""
 import asyncio
 import io
 import os
 import tempfile
-import threading
 
 from fastapi import APIRouter
 from fastapi.responses import Response
@@ -53,23 +48,21 @@ async def speak(body: dict):
         return Response(status_code=400, content="empty text")
     text = text[:200]
 
-    # 引擎 1：edge-tts（在线女声晓晓）
+    if _SAPI and os.name == "nt":
+        try:
+            data = await asyncio.wait_for(_synth_sapi(text), timeout=5)
+            if data.startswith(b"RIFF") and len(data) > 44:
+                return Response(content=data, media_type="audio/wav")
+        except Exception:
+            pass
+
     if _EDGE:
         try:
-            data = await _synth_edge(text)
+            data = await asyncio.wait_for(_synth_edge(text), timeout=8)
             if data:
                 return Response(content=data, media_type="audio/mpeg")
         except Exception:
             pass  # 降级到离线
-
-    # 引擎 2：pyttsx3（Windows SAPI 离线女声 Huihui）
-    if _SAPI:
-        try:
-            data = await _synth_sapi(text)
-            if data:
-                return Response(content=data, media_type="audio/wav")
-        except Exception:
-            pass
 
     return Response(status_code=502, content="tts unavailable")
 
@@ -97,10 +90,11 @@ def _synth_sapi_sync(text: str) -> bytes:
             if VOICE_OFFLINE.lower() in v.name.lower():
                 engine.setProperty("voice", v.id)
                 break
-        tmp = os.path.join(tempfile.gettempdir(), "chemvr_tts_sapi.wav")
-        engine.save_to_file(text, tmp)
-        engine.runAndWait()
-        with open(tmp, "rb") as f:
-            return f.read()
+        with tempfile.TemporaryDirectory(prefix="chemvr-tts-") as directory:
+            tmp = os.path.join(directory, "voice.wav")
+            engine.save_to_file(text, tmp)
+            engine.runAndWait()
+            with open(tmp, "rb") as f:
+                return f.read()
     finally:
         engine.stop()

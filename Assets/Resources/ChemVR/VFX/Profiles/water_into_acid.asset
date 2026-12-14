@@ -14,11 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   reactionId: water_into_acid
   title: water_into_acid
-  chartProfile: 
-  vfxPrefab: {fileID: 9157186149974368648, guid: 26e2903366af8ad47b5e90755e7caf34, type: 3}
+  chartProfile: temperature
+  vfxPrefab: {fileID: 9157186149974368648, guid: 2e39ae645119d2ce92f84701ca060cdf, type: 3}
+  usePrefabAccent: 0
   duration: 2.5
   primaryColor: {r: 1, g: 0.25, b: 0.2, a: 1}
-  secondaryColor: {r: 1, g: 1, b: 1, a: 1}
+  secondaryColor: {r: 1, g: 0.5125, b: 0.48, a: 1}
   heatIntensity: 1.1
   sfx: 8
   hapticPattern: strong

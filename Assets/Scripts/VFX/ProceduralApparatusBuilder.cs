@@ -20,6 +20,7 @@ namespace ChemistryLab.VFX
         private static void AutoCreate()
         {
             if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
+            if (ChemistryLab.Core.ChemVRVisualQualityDirector.IsVisualAuthorityActive) return;
             if (_instance != null || FindObjectOfType<ProceduralApparatusBuilder>() != null) return;
             var go = new GameObject("ProceduralApparatusBuilder");
             DontDestroyOnLoad(go);

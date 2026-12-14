@@ -11,7 +11,6 @@ import org.vosk.Recognizer;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
-import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,9 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioInputStream;
-import javax.sound.sampled.AudioSystem;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -35,13 +33,15 @@ public class VoskSpeechService {
     private final Map<String, Long> streamLastActivity = new ConcurrentHashMap<>();
     private final Map<String, AudioQualityAccumulator> streamAudioQuality = new ConcurrentHashMap<>();
     private static final long STREAM_SESSION_TIMEOUT_MILLIS = 60_000L;
+    private static final int TARGET_SAMPLE_RATE = 16_000;
+    private static final int MAX_PCM_BYTES = TARGET_SAMPLE_RATE * 2 * 30;
 
     @Value("${vosk.model.path:models/vosk-model-small-cn-0.22}")
     private String configuredModelPath;
 
     private String modelPath;
 
-    private static final Set<String> CONFIRM_KEYWORDS = Set.of("确认", "继续", "是的", "确定", "好的", "同意", "执行", "没问题", "可以了");
+    private static final Set<String> CONFIRM_KEYWORDS = Set.of("确认", "是的", "确定", "好的", "同意", "执行", "没问题", "可以了");
     private static final Set<String> CANCEL_KEYWORDS = Set.of("取消", "停止", "不要", "放弃", "算了", "拒绝", "别做", "停下");
     private static final Set<String> NEXT_STEP_KEYWORDS = Set.of("下一步", "继续实验", "下一个", "前进", "跳过", "跳过去", "下一步骤", "进行下一步");
     private static final Set<String> HELP_KEYWORDS = Set.of("帮助", "帮忙", "怎么操作", "提示", "指引", "怎么做", "咋做", "怎么做呀", "不会做");
@@ -435,23 +435,132 @@ public class VoskSpeechService {
         if (!isWave) {
             return new PcmAudio(audioData, fallbackSampleRate);
         }
-        try (ByteArrayInputStream bais = new ByteArrayInputStream(audioData);
-             AudioInputStream sourceStream = AudioSystem.getAudioInputStream(bais)) {
-            int targetRate = 16000;
-            AudioFormat targetFormat = new AudioFormat(
-                AudioFormat.Encoding.PCM_SIGNED,
-                16000.0f,
-                16,
-                1,
-                2,
-                32000.0f,
-                false
-            );
-            try (AudioInputStream converted = AudioSystem.getAudioInputStream(targetFormat, sourceStream)) {
-                return new PcmAudio(converted.readAllBytes(), targetRate);
+        ByteBuffer header = ByteBuffer.wrap(audioData).order(ByteOrder.LITTLE_ENDIAN);
+        int channels = 1;
+        int sourceRate = fallbackSampleRate > 0 ? fallbackSampleRate : TARGET_SAMPLE_RATE;
+        int bitsPerSample = 16;
+        int audioFormat = 1; // PCM
+        int dataOffset = -1;
+        int dataLength = 0;
+
+        int pos = 12;
+        while (pos + 8 <= audioData.length) {
+            int chunkSize = header.getInt(pos + 4);
+            if (chunkSize < 0) break;
+            int chunkData = pos + 8;
+            if (chunkData > audioData.length) break;
+            int available = Math.min(chunkSize, audioData.length - chunkData);
+            String chunkId = new String(audioData, pos, 4, StandardCharsets.US_ASCII);
+            if ("fmt ".equals(chunkId) && available >= 16) {
+                audioFormat = header.getShort(chunkData) & 0xffff;
+                channels = Math.max(1, header.getShort(chunkData + 2) & 0xffff);
+                sourceRate = Math.max(1, header.getInt(chunkData + 4));
+                bitsPerSample = header.getShort(chunkData + 14) & 0xffff;
+            } else if ("data".equals(chunkId)) {
+                dataOffset = chunkData;
+                dataLength = available;
+                break;
             }
-            }
+            long next = (long) chunkData + chunkSize + (chunkSize & 1);
+            if (next > Integer.MAX_VALUE) break;
+            pos = (int) next;
         }
+
+        if (dataOffset < 0 || dataLength <= 0) {
+            if (audioData.length <= 44) return new PcmAudio(new byte[0], TARGET_SAMPLE_RATE);
+            dataOffset = 44;
+            dataLength = audioData.length - 44;
+        }
+        if (audioFormat != 1 && audioFormat != 3) {
+            throw new IOException("仅支持PCM或IEEE浮点WAV，格式=" + audioFormat);
+        }
+        if (bitsPerSample <= 0 || bitsPerSample > 32) {
+            throw new IOException("不支持的WAV位深: " + bitsPerSample);
+        }
+
+        int bytesPerSample = Math.max(1, (bitsPerSample + 7) / 8);
+        int frameBytes = Math.max(1, channels * bytesPerSample);
+        int frameCount = dataLength / frameBytes;
+        if (frameCount <= 0) return new PcmAudio(new byte[0], TARGET_SAMPLE_RATE);
+        long estimatedPcmBytes = Math.round((double) frameCount * 2d
+                * TARGET_SAMPLE_RATE / Math.max(1, sourceRate));
+        if (estimatedPcmBytes > MAX_PCM_BYTES) {
+            throw new IOException("WAV时长超过30秒");
+        }
+
+        // Unity already sends signed 16-bit mono PCM at 16 kHz. Keep this
+        // fast path allocation-free and avoid Java Sound's blocking converter.
+        if (audioFormat == 1 && channels == 1 && bitsPerSample == 16
+                && sourceRate == TARGET_SAMPLE_RATE) {
+            int safeLength = Math.min(dataLength, MAX_PCM_BYTES);
+            return new PcmAudio(Arrays.copyOfRange(audioData, dataOffset, dataOffset + safeLength),
+                    TARGET_SAMPLE_RATE);
+        }
+
+        float[] mono = new float[frameCount];
+        for (int frame = 0; frame < frameCount; frame++) {
+            float mixed = 0f;
+            int frameOffset = dataOffset + frame * frameBytes;
+            for (int channel = 0; channel < channels; channel++) {
+                int sampleOffset = frameOffset + channel * bytesPerSample;
+                mixed += readWavSample(audioData, sampleOffset, audioFormat, bitsPerSample);
+            }
+            mono[frame] = mixed / channels;
+        }
+
+        float[] target = resampleMono(mono, sourceRate, TARGET_SAMPLE_RATE);
+        byte[] pcm = new byte[Math.min(target.length, MAX_PCM_BYTES / 2) * 2];
+        for (int i = 0; i < pcm.length / 2; i++) {
+            int value = Math.round(Math.max(-1f, Math.min(1f, target[i])) * Short.MAX_VALUE);
+            pcm[i * 2] = (byte) (value & 0xff);
+            pcm[i * 2 + 1] = (byte) ((value >>> 8) & 0xff);
+        }
+        return new PcmAudio(pcm, TARGET_SAMPLE_RATE);
+    }
+
+    private float readWavSample(byte[] data, int offset, int format, int bits) throws IOException {
+        int bytes = Math.max(1, (bits + 7) / 8);
+        if (offset < 0 || offset + bytes > data.length) throw new IOException("WAV数据块不完整");
+        if (format == 3 && bits == 32) {
+            return Float.intBitsToFloat(ByteBuffer.wrap(data, offset, 4)
+                    .order(ByteOrder.LITTLE_ENDIAN).getInt());
+        }
+        if (format != 1) throw new IOException("不支持的WAV格式");
+        if (bits == 8) return ((data[offset] & 0xff) - 128) / 128f;
+        if (bits == 16) {
+            short value = ByteBuffer.wrap(data, offset, 2)
+                    .order(ByteOrder.LITTLE_ENDIAN).getShort();
+            return value / 32768f;
+        }
+        if (bits == 24) {
+            int value = (data[offset] & 0xff)
+                    | ((data[offset + 1] & 0xff) << 8)
+                    | (data[offset + 2] << 16);
+            return value / 8388608f;
+        }
+        if (bits == 32) {
+            int value = ByteBuffer.wrap(data, offset, 4)
+                    .order(ByteOrder.LITTLE_ENDIAN).getInt();
+            return value / 2147483648f;
+        }
+        throw new IOException("不支持的PCM位深: " + bits);
+    }
+
+    private float[] resampleMono(float[] source, int sourceRate, int targetRate) {
+        if (sourceRate <= 0 || sourceRate == targetRate) return source;
+        int targetLength = Math.max(1,
+                Math.round(source.length * (targetRate / (float) sourceRate)));
+        float[] result = new float[targetLength];
+        float ratio = sourceRate / (float) targetRate;
+        for (int i = 0; i < targetLength; i++) {
+            float sourceIndex = i * ratio;
+            int lower = Math.min((int) sourceIndex, source.length - 1);
+            int upper = Math.min(lower + 1, source.length - 1);
+            result[i] = source[lower] + (source[upper] - source[lower])
+                    * (sourceIndex - lower);
+        }
+        return result;
+    }
     private static class PcmAudio {
         final byte[] data;
         final int sampleRate;

@@ -79,6 +79,17 @@ if ($manifest -notmatch '(?m)^RuntimeErrors=(\d+)\r?$') {
 if ([int]$Matches[1] -ne 0) {
     Fail "Capture manifest reports $($Matches[1]) runtime error(s)."
 }
+if ($manifest -notmatch '(?m)^AverageFPS=([0-9]+(?:\.[0-9]+)?)\r?$') {
+    Fail 'Capture manifest does not contain AverageFPS.'
+}
+$averageFps = 0.0
+if (-not [double]::TryParse($Matches[1], [Globalization.NumberStyles]::Float,
+        [Globalization.CultureInfo]::InvariantCulture, [ref]$averageFps)) {
+    Fail 'Capture manifest contains an invalid AverageFPS value.'
+}
+if ($averageFps -lt 25.0) {
+    Fail "Capture average frame rate is too low ($averageFps FPS); target at least 25 FPS."
+}
 if ($manifest -notmatch '(?m)^EvidenceRecords=(\d+)\r?$') {
     Fail 'Capture manifest does not contain EvidenceRecords.'
 }
@@ -105,7 +116,7 @@ foreach ($fileName in $expectedFiles) {
     catch {
         Fail $_.Exception.Message
     }
-    if ($png.Width -lt 640 -or $png.Height -lt 360) {
+    if ($png.Width -lt 1280 -or $png.Height -lt 720) {
         Fail "Evidence frame has an unusable resolution ($($png.Width)x$($png.Height)): $fileName"
     }
 
@@ -120,4 +131,5 @@ foreach ($fileName in $expectedFiles) {
 Write-Host 'ChemVR showcase evidence: OK' -ForegroundColor Green
 Write-Host "Directory: $capturePath"
 Write-Host "Started UTC: $($startedUtc.ToString('O'))"
+Write-Host "Average FPS: $averageFps"
 $results | Format-Table -AutoSize

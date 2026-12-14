@@ -132,8 +132,9 @@ namespace ChemistryLab.UI
         {
             if (!ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.035f, 0.055f, 0.058f, 1f);
-            RenderSettings.ambientIntensity = 0.7f;
+            RenderSettings.ambientLight = new Color(0.12f, 0.17f, 0.18f, 1f);
+            RenderSettings.ambientIntensity = 0.9f;
+            RenderSettings.reflectionIntensity = 0.7f;
             RenderSettings.fog = false;
 
             Light[] sceneLights = FindObjectsOfType<Light>();
@@ -225,8 +226,8 @@ namespace ChemistryLab.UI
             }
             else
             {
-                _focusLight.color = Color.Lerp(_focusLight.color, _baseLightColor, Time.deltaTime * 3f);
-                _focusLight.intensity = Mathf.Lerp(_focusLight.intensity, focusLightIntensity, Time.deltaTime * 3f);
+                _focusLight.color = Color.Lerp(_focusLight.color, _baseLightColor, Time.unscaledDeltaTime * 3f);
+                _focusLight.intensity = Mathf.Lerp(_focusLight.intensity, focusLightIntensity, Time.unscaledDeltaTime * 3f);
             }
         }
 

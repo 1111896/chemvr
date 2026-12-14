@@ -1,5 +1,10 @@
 # Local IDE/editor state and generated Unity/Tuanjie artifacts
 .idea/
+.env.docker
+deploy/qdrant_storage/
+deploy/knowledge/
+backend/data/
+chemvr-springboot/data/
 .vs/
 .codely-cli/
 .codely.packages/
@@ -14,6 +19,7 @@ Logs/
 
 # Local backend/runtime state
 backend/.venv/
+backend/.env.local
 backend/.pytest_cache/
 backend/app/**/__pycache__/
 backend/data/

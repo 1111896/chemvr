@@ -14,11 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   reactionId: precipitation
   title: precipitation
-  chartProfile: 
-  vfxPrefab: {fileID: 8464205367526932554, guid: 5da6870b8c529bf45a9aa88a5ba5a691, type: 3}
+  chartProfile: precipitate
+  vfxPrefab: {fileID: 8464205367526932554, guid: 3faf962ddcc681dc173ffe2cf7140e84, type: 3}
+  usePrefabAccent: 0
   duration: 4
   primaryColor: {r: 0.4, g: 0.6, b: 0.9, a: 1}
-  secondaryColor: {r: 1, g: 1, b: 1, a: 1}
+  secondaryColor: {r: 0.61, g: 0.74, b: 0.935, a: 1}
   heatIntensity: 0
   sfx: 1
   hapticPattern: light

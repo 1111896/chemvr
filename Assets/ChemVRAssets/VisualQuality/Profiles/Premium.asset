@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ead0b45a506f1e0439a4e867541b9a9a, type: 3}
+  m_Name: Premium
+  m_EditorClassIdentifier: 
+  tier: 0
+  renderScale: 0.9
+  msaaSamples: 2
+  hdr: 1
+  depthTexture: 1
+  realtimeReflectionProbes: 0
+  screenSpaceAmbientOcclusion: 0
+  volumetricLight: 0
+  caustics: 0
+  fixedFoveatedRendering: 1
+  particleMultiplier: 0.55
+  additionalLightLimit: 2
+  bloomThreshold: 1.2
+  bloomIntensity: 0.08
+  useBuiltinPostProcess: 1
+  enableAcesTonemapping: 1
+  bloomOnStandalone: 0
+  vignetteIntensity: 0
+  opaqueTexture: 0
+  useUrpOpaqueTexture: 0
+  useUrpVolume: 0

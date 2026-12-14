@@ -4,6 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using Unity.XR.CoreUtils;
+using ChemistryLab.Apparatus;
 using ChemistryLab.Interaction;
 
 namespace ChemistryLab.UI
@@ -39,6 +40,7 @@ namespace ChemistryLab.UI
         private XRGrabInteractable _grabInteractable;
         private PourableLiquid _pourable;
         private StirringRod _stir;
+        private Scoopable _scoopable;
         private PhysicsStabilizer _stabilizer;
         private Rigidbody _rigidbody;
         private float _grabDistance;
@@ -185,11 +187,13 @@ namespace ChemistryLab.UI
             _grabInteractable = target.GetComponent<XRGrabInteractable>();
             _pourable = target.GetComponent<PourableLiquid>();
             _stir = target.GetComponent<StirringRod>();
+            _scoopable = target.GetComponentInChildren<Scoopable>();
             _stabilizer = target.GetComponent<PhysicsStabilizer>();
             _rigidbody = target.GetComponent<Rigidbody>();
 
             _pourable?.BeginDesktopGrab();
             _stir?.BeginDesktopGrab();
+            _scoopable?.BeginDesktopGrab();
 
             if (_stabilizer != null)
             {
@@ -214,6 +218,7 @@ namespace ChemistryLab.UI
 
             _pourable?.EndDesktopGrab();
             _stir?.EndDesktopGrab();
+            _scoopable?.EndDesktopGrab();
 
             if (_stabilizer != null)
             {
@@ -231,6 +236,7 @@ namespace ChemistryLab.UI
             _grabInteractable = null;
             _pourable = null;
             _stir = null;
+            _scoopable = null;
             _stabilizer = null;
             _rigidbody = null;
         }
@@ -272,9 +278,14 @@ namespace ChemistryLab.UI
         {
 #if ENABLE_INPUT_SYSTEM
             Mouse mouse = Mouse.current;
-            if (mouse == null) return false;
-            return button == 0 ? mouse.leftButton.wasPressedThisFrame :
-                   button == 1 ? mouse.rightButton.wasPressedThisFrame : false;
+            bool inputSystemPressed = mouse != null &&
+                (button == 0 ? mouse.leftButton.wasPressedThisFrame :
+                 button == 1 ? mouse.rightButton.wasPressedThisFrame : false);
+#if ENABLE_LEGACY_INPUT_MANAGER
+            return inputSystemPressed || Input.GetMouseButtonDown(button);
+#else
+            return inputSystemPressed;
+#endif
 #else
             return Input.GetMouseButtonDown(button);
 #endif
@@ -284,9 +295,14 @@ namespace ChemistryLab.UI
         {
 #if ENABLE_INPUT_SYSTEM
             Mouse mouse = Mouse.current;
-            if (mouse == null) return false;
-            return button == 0 ? mouse.leftButton.wasReleasedThisFrame :
-                   button == 1 ? mouse.rightButton.wasReleasedThisFrame : false;
+            bool inputSystemReleased = mouse != null &&
+                (button == 0 ? mouse.leftButton.wasReleasedThisFrame :
+                 button == 1 ? mouse.rightButton.wasReleasedThisFrame : false);
+#if ENABLE_LEGACY_INPUT_MANAGER
+            return inputSystemReleased || Input.GetMouseButtonUp(button);
+#else
+            return inputSystemReleased;
+#endif
 #else
             return Input.GetMouseButtonUp(button);
 #endif
@@ -296,9 +312,14 @@ namespace ChemistryLab.UI
         {
 #if ENABLE_INPUT_SYSTEM
             Mouse mouse = Mouse.current;
-            if (mouse == null) return false;
-            return button == 0 ? mouse.leftButton.isPressed :
-                   button == 1 ? mouse.rightButton.isPressed : false;
+            bool inputSystemHeld = mouse != null &&
+                (button == 0 ? mouse.leftButton.isPressed :
+                 button == 1 ? mouse.rightButton.isPressed : false);
+#if ENABLE_LEGACY_INPUT_MANAGER
+            return inputSystemHeld || Input.GetMouseButton(button);
+#else
+            return inputSystemHeld;
+#endif
 #else
             return Input.GetMouseButton(button);
 #endif
@@ -308,7 +329,12 @@ namespace ChemistryLab.UI
         {
 #if ENABLE_INPUT_SYSTEM
             Mouse mouse = Mouse.current;
-            return mouse != null ? mouse.position.ReadValue() : Vector2.zero;
+            if (mouse != null) return mouse.position.ReadValue();
+#if ENABLE_LEGACY_INPUT_MANAGER
+            return Input.mousePosition;
+#else
+            return Vector2.zero;
+#endif
 #else
             return Input.mousePosition;
 #endif
@@ -318,7 +344,12 @@ namespace ChemistryLab.UI
         {
 #if ENABLE_INPUT_SYSTEM
             Mouse mouse = Mouse.current;
-            return mouse != null ? mouse.scroll.ReadValue().y : 0f;
+            if (mouse != null) return mouse.scroll.ReadValue().y;
+#if ENABLE_LEGACY_INPUT_MANAGER
+            return Input.mouseScrollDelta.y;
+#else
+            return 0f;
+#endif
 #else
             return Input.mouseScrollDelta.y;
 #endif
@@ -328,7 +359,12 @@ namespace ChemistryLab.UI
         {
 #if ENABLE_INPUT_SYSTEM
             Mouse mouse = Mouse.current;
-            return mouse != null ? mouse.delta.ReadValue() : Vector2.zero;
+            if (mouse != null) return mouse.delta.ReadValue();
+#if ENABLE_LEGACY_INPUT_MANAGER
+            return new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y"));
+#else
+            return Vector2.zero;
+#endif
 #else
             return new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y"));
 #endif
@@ -338,20 +374,26 @@ namespace ChemistryLab.UI
         {
 #if ENABLE_INPUT_SYSTEM
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null) return false;
-            switch (key)
+            if (keyboard != null)
             {
-                case KeyCode.W: return keyboard.wKey.isPressed;
-                case KeyCode.A: return keyboard.aKey.isPressed;
-                case KeyCode.S: return keyboard.sKey.isPressed;
-                case KeyCode.D: return keyboard.dKey.isPressed;
-                case KeyCode.R: return keyboard.rKey.isPressed;
-                case KeyCode.F: return keyboard.fKey.isPressed;
-                case KeyCode.Q: return keyboard.qKey.isPressed;
-                case KeyCode.E: return keyboard.eKey.isPressed;
-                case KeyCode.F1: return keyboard.f1Key.isPressed;
-                default: return false;
+                switch (key)
+                {
+                    case KeyCode.W: if (keyboard.wKey.isPressed) return true; break;
+                    case KeyCode.A: if (keyboard.aKey.isPressed) return true; break;
+                    case KeyCode.S: if (keyboard.sKey.isPressed) return true; break;
+                    case KeyCode.D: if (keyboard.dKey.isPressed) return true; break;
+                    case KeyCode.R: if (keyboard.rKey.isPressed) return true; break;
+                    case KeyCode.F: if (keyboard.fKey.isPressed) return true; break;
+                    case KeyCode.Q: if (keyboard.qKey.isPressed) return true; break;
+                    case KeyCode.E: if (keyboard.eKey.isPressed) return true; break;
+                    case KeyCode.F1: if (keyboard.f1Key.isPressed) return true; break;
+                }
             }
+#if ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetKey(key);
+#else
+            return false;
+#endif
 #else
             return Input.GetKey(key);
 #endif
@@ -361,20 +403,26 @@ namespace ChemistryLab.UI
         {
 #if ENABLE_INPUT_SYSTEM
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null) return false;
-            switch (key)
+            if (keyboard != null)
             {
-                case KeyCode.W: return keyboard.wKey.wasPressedThisFrame;
-                case KeyCode.A: return keyboard.aKey.wasPressedThisFrame;
-                case KeyCode.S: return keyboard.sKey.wasPressedThisFrame;
-                case KeyCode.D: return keyboard.dKey.wasPressedThisFrame;
-                case KeyCode.R: return keyboard.rKey.wasPressedThisFrame;
-                case KeyCode.F: return keyboard.fKey.wasPressedThisFrame;
-                case KeyCode.Q: return keyboard.qKey.wasPressedThisFrame;
-                case KeyCode.E: return keyboard.eKey.wasPressedThisFrame;
-                case KeyCode.F1: return keyboard.f1Key.wasPressedThisFrame;
-                default: return false;
+                switch (key)
+                {
+                    case KeyCode.W: if (keyboard.wKey.wasPressedThisFrame) return true; break;
+                    case KeyCode.A: if (keyboard.aKey.wasPressedThisFrame) return true; break;
+                    case KeyCode.S: if (keyboard.sKey.wasPressedThisFrame) return true; break;
+                    case KeyCode.D: if (keyboard.dKey.wasPressedThisFrame) return true; break;
+                    case KeyCode.R: if (keyboard.rKey.wasPressedThisFrame) return true; break;
+                    case KeyCode.F: if (keyboard.fKey.wasPressedThisFrame) return true; break;
+                    case KeyCode.Q: if (keyboard.qKey.wasPressedThisFrame) return true; break;
+                    case KeyCode.E: if (keyboard.eKey.wasPressedThisFrame) return true; break;
+                    case KeyCode.F1: if (keyboard.f1Key.wasPressedThisFrame) return true; break;
+                }
             }
+#if ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetKeyDown(key);
+#else
+            return false;
+#endif
 #else
             return Input.GetKeyDown(key);
 #endif

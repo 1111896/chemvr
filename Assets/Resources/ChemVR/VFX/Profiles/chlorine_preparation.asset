@@ -14,11 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   reactionId: chlorine_preparation
   title: chlorine_preparation
-  chartProfile: 
-  vfxPrefab: {fileID: 2793583014380360595, guid: 2e4e06bf27f42f047ad2aeab5e890190, type: 3}
+  chartProfile: gas_flow
+  vfxPrefab: {fileID: 2793583014380360595, guid: 41cda5d79fba73828784a64377dd003d, type: 3}
+  usePrefabAccent: 0
   duration: -1
   primaryColor: {r: 0.8, g: 1, b: 0.2, a: 1}
-  secondaryColor: {r: 1, g: 1, b: 1, a: 1}
+  secondaryColor: {r: 0.87, g: 1, b: 0.48, a: 1}
   heatIntensity: 0
   sfx: 9
   hapticPattern: light

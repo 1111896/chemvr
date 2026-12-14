@@ -8,6 +8,8 @@ public class QAResponse {
     private String recommendLink;
     private List<String> relatedTopics;
     private String chemicalFormula;
+    private String engine = "knowledge-base";
+    private boolean usedRetrieval;
 
     public QAResponse() {}
 
@@ -35,4 +37,8 @@ public class QAResponse {
     public void setRelatedTopics(List<String> relatedTopics) { this.relatedTopics = relatedTopics; }
     public String getChemicalFormula() { return chemicalFormula; }
     public void setChemicalFormula(String chemicalFormula) { this.chemicalFormula = chemicalFormula; }
+    public String getEngine() { return engine; }
+    public void setEngine(String engine) { this.engine = engine; }
+    public boolean isUsedRetrieval() { return usedRetrieval; }
+    public void setUsedRetrieval(boolean usedRetrieval) { this.usedRetrieval = usedRetrieval; }
 }

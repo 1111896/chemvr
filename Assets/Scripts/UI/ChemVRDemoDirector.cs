@@ -175,7 +175,7 @@ namespace ChemistryLab.UI
                 else if (action == "pour")
                 {
                     LiquidType source = step.requiredLiquidA ?? LiquidType.Water;
-                    LiquidType target = step.requiredLiquidB ?? LiquidType.None;
+                    LiquidType target = ResolveDemoTargetType(step);
                     int pourStepIndex = _flow.CurrentStepIndex;
                     bool pourCompleted = false;
                     // The pour is asynchronous and takes about four seconds.
@@ -225,7 +225,7 @@ namespace ChemistryLab.UI
                 Renderer renderer = rod.GetComponent<Renderer>();
                 if (renderer != null)
                 {
-                    Shader shader = Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Lit");
+                    Shader shader = Shader.Find("Standard");
                     if (shader != null)
                         renderer.sharedMaterial = new Material(shader) { color = new Color(0.78f, 0.84f, 0.88f, 0.9f) };
                 }
@@ -291,6 +291,24 @@ namespace ChemistryLab.UI
                 if (fallback == null && container.gameObject.activeInHierarchy) fallback = container;
             }
             return fallback;
+        }
+
+        private LiquidType ResolveDemoTargetType(ExperimentStepData step)
+        {
+            if (step == null) return LiquidType.None;
+            if (step.requiredLiquidB.HasValue && step.requiredLiquidB.Value != LiquidType.None)
+                return step.requiredLiquidB.Value;
+
+            string experimentId = _flow != null && _flow.CurrentExperiment != null
+                ? _flow.CurrentExperiment.id
+                : string.Empty;
+            if (experimentId == "exp_neutralization" &&
+                step.requiredLiquidA == LiquidType.Phenolphthalein)
+                return LiquidType.SodiumHydroxide;
+            if (experimentId == "exp_chlorine_preparation" &&
+                step.requiredLiquidA == LiquidType.HydrochloricAcid)
+                return LiquidType.PotassiumPermanganate;
+            return LiquidType.None;
         }
 
         private static bool IsXRDisplayActive()

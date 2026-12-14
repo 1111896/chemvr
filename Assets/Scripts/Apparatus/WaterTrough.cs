@@ -6,9 +6,7 @@ using System.Collections;
 namespace ChemistryLab.Apparatus
 {
     /// <summary>
-    /// 水槽（增强版）：钠块落入水槽 → 危险确认 → 钠水反应全特效。
-    /// 特效：钠块熔化缩小、水面沸腾翻滚、氢气气泡上升、橙黄焰色闪烁、温度飙升、嘶嘶声。
-    /// 所有特效程序化生成，不依赖外部粒子资源。
+    /// Starts the virtual trough animation only after the safety confirmation.
     /// </summary>
     [RequireComponent(typeof(BoxCollider))]
     public class WaterTrough : MonoBehaviour
@@ -34,10 +32,9 @@ namespace ChemistryLab.Apparatus
         private Rigidbody _pendingSodium;
         private Vector3 _safePosition;
         private GameObject _sodiumInstance;
-        private Light _reactionLight;
-        private GameObject _bubbleRoot;
-        private float _reactionTime;
-        private bool _reacting;
+        private ParticleSystem _bubbles;
+        private Vector3 _surface;
+        private float _travelRadius;
 
         void Awake()
         {
@@ -60,6 +57,29 @@ namespace ChemistryLab.Apparatus
             _pendingSodium = other.attachedRigidbody;
             _sodiumInstance = other.gameObject;
             _safePosition = transform.position + transform.right * 0.55f + Vector3.up * 0.15f;
+            TriggerSodiumWarning();
+        }
+
+        /// <summary>
+        /// Desktop HUD entry point. It arms the same danger confirmation as a
+        /// physical drop, without requiring a headset, controller or a second
+        /// runtime object.
+        /// </summary>
+        public bool RequestDesktopDrop()
+        {
+            if (reactionTriggered || _pendingEvent != null) return false;
+            SodiumBlock sodium = FindObjectOfType<SodiumBlock>();
+            if (sodium == null) return false;
+
+            _pendingSodium = sodium.GetComponent<Rigidbody>();
+            _sodiumInstance = sodium.gameObject;
+            _safePosition = transform.position + transform.right * 0.55f + Vector3.up * 0.15f;
+            TriggerSodiumWarning();
+            return _pendingEvent != null;
+        }
+
+        private void TriggerSodiumWarning()
+        {
             if (_danger == null)
             {
                 Debug.LogError("[ChemVR][钠水] 危险确认组件未就绪，已阻止反应");
@@ -67,13 +87,18 @@ namespace ChemistryLab.Apparatus
                 return;
             }
 
+            DangerWarningEvent previous = _danger.GetCurrentDangerEvent();
             _danger.TriggerDangerWarning(
                 DangerLevel.Critical,
                 "金属钠投入水中会剧烈放热并产生氢气。请确认防护罩已就位，并决定是否继续虚拟实验。",
                 transform.position,
                 "2Na + 2H2O → 2NaOH + H2↑ + 热量",
                 "sodium_water");
-            _pendingEvent = _danger.GetCurrentDangerEvent();
+            DangerWarningEvent warning = _danger.GetCurrentDangerEvent();
+            if (warning != null && warning != previous && _danger.IsAwaitingConfirmation())
+                _pendingEvent = warning;
+            else
+                ReturnSodiumToSafePosition();
         }
 
         private void HandleDangerProceeded(DangerWarningEvent dangerEvent)
@@ -81,6 +106,18 @@ namespace ChemistryLab.Apparatus
             if (_pendingEvent == null || dangerEvent != _pendingEvent) return;
             _pendingEvent = null;
             reactionTriggered = true;
+            if (_sodiumInstance != null)
+            {
+                if (_pendingSodium != null)
+                {
+                    _pendingSodium.velocity = Vector3.zero;
+                    _pendingSodium.angularVelocity = Vector3.zero;
+                    _pendingSodium.isKinematic = true;
+                    _pendingSodium.useGravity = false;
+                }
+                ResolveSurface();
+                _sodiumInstance.transform.position = _surface;
+            }
             Debug.Log("[ChemVR][钠水] 已确认安全风险，开始虚拟反应");
             StartCoroutine(PlayReaction());
             ServiceLocator.Get<ExperimentFlowController>()?.CheckAction("pick", null, null);
@@ -95,145 +132,52 @@ namespace ChemistryLab.Apparatus
 
         private IEnumerator PlayReaction()
         {
-            _reacting = true;
-            _reactionTime = 0f;
-
-            // 1. 创建反应光源（橙黄色）
-            _reactionLight = new GameObject("SodiumReactionLight").AddComponent<Light>();
-            _reactionLight.transform.position = transform.position + Vector3.up * 0.2f;
-            _reactionLight.type = LightType.Point;
-            _reactionLight.color = new Color(1f, 0.6f, 0.1f);
-            _reactionLight.range = 3f;
-            _reactionLight.intensity = 0f;
-
-            // 2. 创建气泡根节点
-            _bubbleRoot = new GameObject("Bubbles");
-            _bubbleRoot.transform.position = transform.position;
-
-            // 3. 播放外部粒子（如果有）
-            if (reactionVFX != null) reactionVFX.Play();
-
-            // 4. 反应主循环
+            if (_sodiumInstance == null) yield break;
+            Transform piece = _sodiumInstance.transform;
+            Vector3 initialScale = piece.localScale;
+            float duration = Mathf.Clamp(reactionDuration, 1f, 10f);
+            if (reactionVFX != null) reactionVFX.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            _bubbles = UI.ReactionVisualDirector.PlayTroughBubbles(piece, duration, Mathf.Clamp(bubbleRate, 6f, 34f));
             float timer = 0f;
-            while (timer < reactionDuration)
+            while (timer < duration && piece != null)
             {
-                timer += Time.deltaTime;
-                _reactionTime = timer / reactionDuration;
-                float intensity = Mathf.Sin(_reactionTime * Mathf.PI) * flameIntensity;
-
-                // 光源闪烁
-                if (_reactionLight != null)
+                timer += Time.unscaledDeltaTime;
+                float progress = Mathf.Clamp01(timer / duration);
+                float drift = _travelRadius * Mathf.Sin(progress * Mathf.PI);
+                float size = Mathf.Pow(1f - progress, Mathf.Lerp(0.65f, 1.65f, Mathf.Clamp01(meltSpeed)));
+                piece.localScale = initialScale * Mathf.Max(0.08f, size);
+                piece.position = _surface + transform.right * (Mathf.Sin(timer * 3.8f) * drift)
+                    + transform.forward * (Mathf.Sin(timer * 5.1f) * drift * 0.72f);
+                if (_bubbles != null)
                 {
-                    _reactionLight.intensity = intensity * (0.8f + Random.Range(-0.2f, 0.2f));
-                    _reactionLight.transform.position = transform.position + Vector3.up * 0.15f +
-                        new Vector3(Random.Range(-0.05f, 0.05f), 0, Random.Range(-0.05f, 0.05f));
+                    _bubbles.transform.position = piece.position - Vector3.up * 0.022f;
+                    var emission = _bubbles.emission;
+                    emission.rateOverTime = Mathf.Clamp(bubbleRate, 6f, 34f) * (1f - progress);
                 }
-
-                // 钠块熔化缩小
-                if (_sodiumInstance != null)
-                {
-                    float scale = Mathf.Max(0.1f, 1f - _reactionTime * meltSpeed * 3f);
-                    _sodiumInstance.transform.localScale = Vector3.one * scale;
-                    // 钠块发光
-                    var renderer = _sodiumInstance.GetComponent<Renderer>();
-                    if (renderer != null)
-                    {
-                        var mat = renderer.material;
-                        if (mat.HasProperty("_EmissionColor"))
-                        {
-                            mat.EnableKeyword("_EMISSION");
-                            mat.SetColor("_EmissionColor", new Color(1f, 0.5f, 0f) * intensity);
-                        }
-                    }
-                    // 钠块在水面游动
-                    _sodiumInstance.transform.position = Vector3.Lerp(
-                        _sodiumInstance.transform.position,
-                        transform.position + new Vector3(
-                            Mathf.Sin(timer * 8f) * 0.15f,
-                            0.05f,
-                            Mathf.Cos(timer * 6f) * 0.1f),
-                        Time.deltaTime * 3f);
-                }
-
-                // 水面沸腾
-                if (waterSurface != null)
-                {
-                    waterSurface.localScale = new Vector3(
-                        1f + Mathf.Sin(timer * 15f) * 0.02f,
-                        1f,
-                        1f + Mathf.Cos(timer * 12f) * 0.02f);
-                }
-
-                // 生成气泡
-                if (Random.value < bubbleRate * Time.deltaTime)
-                {
-                    SpawnBubble();
-                }
-
                 yield return null;
             }
 
-            // 5. 反应结束，清理
-            _reacting = false;
-            if (_reactionLight != null) Destroy(_reactionLight.gameObject);
-            if (_bubbleRoot != null) Destroy(_bubbleRoot);
-            if (_sodiumInstance != null)
-            {
-                // 钠完全反应消失
-                _sodiumInstance.SetActive(false);
-            }
-            if (reactionVFX != null) reactionVFX.Stop();
-
+            if (piece != null) piece.gameObject.SetActive(false);
+            StopBubbleEmission();
             Debug.Log("[ChemVR][钠水] 反应完成，钠完全消耗");
         }
 
-        private void SpawnBubble()
+        private void ResolveSurface()
         {
-            GameObject bubble = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            bubble.transform.SetParent(_bubbleRoot.transform);
-            float size = Random.Range(0.01f, 0.04f);
-            bubble.transform.localScale = Vector3.one * size;
-            bubble.transform.position = transform.position +
-                new Vector3(Random.Range(-0.2f, 0.2f), 0.02f, Random.Range(-0.15f, 0.15f));
-
-            // 半透明白色
-            var renderer = bubble.GetComponent<Renderer>();
-            renderer.material = new Material(Shader.Find("Standard"));
-            renderer.material.color = new Color(1f, 1f, 1f, 0.4f);
-            renderer.material.SetFloat("_Mode", 3); // Fade
-
-            // 移除碰撞体
-            var collider = bubble.GetComponent<Collider>();
-            if (collider != null) Destroy(collider);
-
-            StartCoroutine(BubbleRise(bubble));
+            Transform surface = waterSurface != null ? waterSurface : transform.Find("TroughWater");
+            var renderer = surface != null ? surface.GetComponent<Renderer>() : null;
+            Bounds bounds = renderer != null ? renderer.bounds : _trigger.bounds;
+            _surface = new Vector3(bounds.center.x, bounds.max.y + 0.004f, bounds.center.z);
+            _travelRadius = Mathf.Clamp(Mathf.Min(bounds.extents.x, bounds.extents.z) * 0.40f, 0.012f, 0.13f);
         }
 
-        private IEnumerator BubbleRise(GameObject bubble)
+        private void StopBubbleEmission()
         {
-            float life = Random.Range(0.8f, 1.5f);
-            float timer = 0f;
-            Vector3 startPos = bubble.transform.position;
-            while (timer < life)
-            {
-                timer += Time.deltaTime;
-                if (bubble == null) yield break;
-                bubble.transform.position = startPos + Vector3.up * (timer / life * 0.3f) +
-                    new Vector3(Mathf.Sin(timer * 5f) * 0.02f, 0, Mathf.Cos(timer * 4f) * 0.02f);
-                // 逐渐变大后消失
-                float scale = 1f + timer / life * 0.5f;
-                bubble.transform.localScale = Vector3.one * bubble.transform.localScale.x * scale;
-                var renderer = bubble.GetComponent<Renderer>();
-                if (renderer != null)
-                {
-                    Color c = renderer.material.color;
-                    c.a = Mathf.Max(0, 0.4f * (1f - timer / life));
-                    renderer.material.color = c;
-                }
-                yield return null;
-            }
-            if (bubble != null) Destroy(bubble);
+            if (_bubbles != null) _bubbles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            _bubbles = null;
         }
+
+        private void OnDisable() => StopBubbleEmission();
 
         private void ReturnSodiumToSafePosition()
         {
@@ -250,6 +194,7 @@ namespace ChemistryLab.Apparatus
 
         void OnDestroy()
         {
+            StopBubbleEmission();
             if (_danger != null)
             {
                 _danger.OnStudentProceeded -= HandleDangerProceeded;

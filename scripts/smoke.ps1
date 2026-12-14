@@ -1,32 +1,73 @@
-# ChemVR runtime smoke test.
+﻿# ChemVR runtime smoke test.
 # Starts the packaged Spring Boot jar and checks the main HTTP endpoints.
 param(
-    [int]$Port = 8080
+    # Keep the smoke server isolated from the normal local demo service.
+    # Callers can still override this when a specific port is required.
+    [int]$Port = 18080,
+    # Offline QA can load the local model on first request. Keep the timeout
+    # explicit and overridable so slow machines do not produce false failures.
+    [int]$RequestTimeoutSec = 90
 )
 $ErrorActionPreference = 'Stop'
+$reproCommand = ".\scripts\smoke.ps1 -Port $Port -RequestTimeoutSec $RequestTimeoutSec"
+if ($RequestTimeoutSec -lt 1) {
+    throw "RequestTimeoutSec must be at least 1 second. Reproduce: $reproCommand"
+}
 $root = Split-Path -Parent $PSScriptRoot
 $backend = Join-Path $root 'chemvr-springboot'
-$jar = Join-Path $backend 'target\chemvr-springboot-1.0.0.jar'
+$jar = Join-Path $backend 'target\chemvr-springboot-1.0.0-exec.jar'
 
-if (-not (Test-Path -LiteralPath $jar)) {
-    throw "JAR not found: $jar"
+if (-not (Test-Path -LiteralPath $jar -PathType Leaf)) {
+    throw "Executable JAR not found: $jar"
+}
+$jarEntries = @(jar tf $jar 2>$null)
+if ($LASTEXITCODE -ne 0 -or -not ($jarEntries -contains 'BOOT-INF/')) {
+    throw "JAR is not a Spring Boot executable archive: $jar"
 }
 
 $outLog = Join-Path $env:TEMP 'chemvr-smoke-out.log'
 $errLog = Join-Path $env:TEMP 'chemvr-smoke-err.log'
-$quotedJar = '"' + $jar + '"'; $proc = Start-Process -FilePath 'java' -ArgumentList @('-jar', $quotedJar, "--server.port=$Port") -WorkingDirectory $backend -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
+
+$existingListener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+if ($null -ne $existingListener) {
+    throw "Smoke test port $Port is already in use. Stop the existing listener or pass -Port to an unused port."
+}
+
+$javaArgs = @(
+    '-jar', ('"' + $jar + '"'),
+    "--server.port=$Port",
+    '--server.address=127.0.0.1',
+    '--spring.datasource.url=jdbc:h2:mem:chemvr_smoke;DB_CLOSE_DELAY=-1;MODE=MySQL',
+    '--spring.datasource.driverClassName=org.h2.Driver',
+    '--spring.datasource.username=sa',
+    '--spring.datasource.password=',
+    '--spring.jpa.hibernate.ddl-auto=create-drop',
+    '--spring.flyway.enabled=false'
+)
+$proc = Start-Process -FilePath 'java' -ArgumentList $javaArgs -WorkingDirectory $backend -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
 
 function Get-Json($Uri) {
-    Invoke-RestMethod -Uri $Uri -TimeoutSec 10
+    $response = Invoke-RestMethod -Uri $Uri -TimeoutSec $RequestTimeoutSec
+    if ($null -ne $response -and $response.PSObject.Properties.Name -contains 'code' -and
+        $response.PSObject.Properties.Name -contains 'data') {
+        return $response.data
+    }
+    return $response
 }
 
 function Post-Json($Uri, $Body) {
-    Invoke-RestMethod -Method Post -Uri $Uri -ContentType 'application/json; charset=utf-8' -Body $Body -TimeoutSec 10
+    $response = Invoke-RestMethod -Method Post -Uri $Uri -ContentType 'application/json; charset=utf-8' -Body $Body -TimeoutSec $RequestTimeoutSec
+    if ($null -ne $response -and $response.PSObject.Properties.Name -contains 'code' -and
+        $response.PSObject.Properties.Name -contains 'data') {
+        return $response.data
+    }
+    return $response
 }
 
 function Post-AudioMultipart($Uri, [byte[]]$Audio, $FileName, $Fields) {
     Add-Type -AssemblyName System.Net.Http
     $client = [System.Net.Http.HttpClient]::new()
+    $client.Timeout = [TimeSpan]::FromSeconds($RequestTimeoutSec)
     $form = [System.Net.Http.MultipartFormDataContent]::new()
     try {
         $content = [System.Net.Http.ByteArrayContent]::new($Audio)
@@ -37,7 +78,12 @@ function Post-AudioMultipart($Uri, [byte[]]$Audio, $FileName, $Fields) {
         }
         $response = $client.PostAsync($Uri, $form).GetAwaiter().GetResult()
         $null = $response.EnsureSuccessStatusCode()
-        return ($response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json)
+        $payload = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+        if ($null -ne $payload -and $payload.PSObject.Properties.Name -contains 'code' -and
+            $payload.PSObject.Properties.Name -contains 'data') {
+            return $payload.data
+        }
+        return $payload
     }
     finally {
         $form.Dispose()
@@ -64,8 +110,10 @@ function New-FixedMonoWav {
     return $wav
 }
 
+ $stage = 'startup'
 try {
     $base = "http://localhost:$Port"
+    $stage = 'readiness'
     $ready = $false
     for ($i = 0; $i -lt 90; $i++) {
         Start-Sleep -Seconds 1
@@ -77,9 +125,11 @@ try {
     }
     if (-not $ready) { throw 'Backend did not become ready' }
 
+    $stage = 'system-status'
     $status = Get-Json "$base/api/v1/vr/system/status"
     Write-Output ('SYSTEM_STATUS=' + ($status | ConvertTo-Json -Compress -Depth 6))
 
+    $stage = 'danger-flow'
     $dangerBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; operation='将水倒入浓硫酸' } | ConvertTo-Json
     $danger = Post-Json "$base/api/v1/vr/uploadOperation" $dangerBody
     Write-Output ('DANGER_STATUS=' + ($danger | ConvertTo-Json -Compress -Depth 6))
@@ -92,16 +142,19 @@ try {
     $safe = Post-Json "$base/api/v1/vr/uploadOperation" $safeBody
     Write-Output ('SAFE_STATUS=' + ($safe | ConvertTo-Json -Compress -Depth 6))
 
+    $stage = 'qa'
     $qaBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; question='浓硫酸应该怎么稀释'; source='text' } | ConvertTo-Json
     $qa = Post-Json "$base/api/v1/vr/qa" $qaBody
     Write-Output ('QA_ACCURATE=' + $qa.accurate)
     Write-Output ('QA_ANSWER_HEAD=' + $qa.answer.Substring(0, [Math]::Min(50, $qa.answer.Length)))
 
+    $stage = 'speech-and-vision-status'
     $speechStatus = Get-Json "$base/api/v1/vr/speech/status"
     $visionStatus = Get-Json "$base/api/v1/vr/vision/status"
     Write-Output ('SPEECH_STATUS=' + ($speechStatus | ConvertTo-Json -Compress -Depth 6))
     Write-Output ('VISION_STATUS=' + ($visionStatus | ConvertTo-Json -Compress -Depth 6))
 
+    $stage = 'speech-recognition'
     $voiceFixture = New-FixedMonoWav
     $speechFields = @{ sampleRate=16000; studentId='smoke'; experimentId='exp_acid_dilution'; runId='speech-run-001' }
     $speechRecognize = Post-AudioMultipart "$base/api/v1/vr/speech/recognize" $voiceFixture 'voice_fixture_16k_mono.wav' $speechFields
@@ -118,12 +171,14 @@ try {
         Write-Output ('SPEECH_STREAM_END=' + ($speechStreamEnd | ConvertTo-Json -Compress -Depth 6))
     }
 
-    $dash = Get-Json "$base/api/teacher/dashboard"
+    $stage = 'teacher-dashboard'
+    $dash = Get-Json "$base/api/v1/teacher/dashboard"
     Write-Output ('TEACHER_DASHBOARD=' + ($dash | ConvertTo-Json -Compress -Depth 6))
     if ($dash.totalLogs -ne 2 -or $dash.dangerLogs -ne 1) {
         throw "Danger candidate/interception was not coalesced (totalLogs=$($dash.totalLogs), dangerLogs=$($dash.dangerLogs))"
     }
 
+    $stage = 'score-and-progress'
     $scoreBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; score=85; maxScore=100; completedSteps=6; totalSteps=6; dangerCount=2; durationSeconds=120; details='smoke' } | ConvertTo-Json
     $score = Post-Json "$base/api/v1/vr/submitScore" $scoreBody
     Write-Output ('SUBMIT_SCORE=' + ($score | ConvertTo-Json -Compress -Depth 6))
@@ -136,14 +191,16 @@ try {
     $progress = Post-Json "$base/api/v1/vr/progress" $progressBody
     Write-Output ('VR_PROGRESS=' + ($progress | ConvertTo-Json -Compress -Depth 6))
 
-    $realtime = Get-Json "$base/api/teacher/realtime"
+    $stage = 'integration-snapshot'
+    $realtime = Get-Json "$base/api/v1/teacher/realtime"
     Write-Output ('INTEGRATION=' + ($realtime.integration | ConvertTo-Json -Compress -Depth 8))
 
+    $stage = 'evidence-and-report'
     $cancelBody = @{ studentId='smoke'; experimentId='exp_acid_dilution'; dangerLevel=3; dangerType='水倒入浓硫酸'; message='水倒入浓硫酸危险事件'; studentProceeded=$false } | ConvertTo-Json
     $cancel = Post-Json "$base/api/v1/vr/danger/report" $cancelBody
     Write-Output ('DANGER_CANCEL=' + ($cancel | ConvertTo-Json -Compress -Depth 6))
 
-    $dangerLogs = Get-Json "$base/api/teacher/dangerLogs"
+    $dangerLogs = Get-Json "$base/api/v1/teacher/dangerLogs"
     Write-Output ('DANGER_LOG_COUNT=' + @($dangerLogs).Count)
     $proceedRecorded = @($dangerLogs) | Where-Object { $_.studentProceeded -eq $true }
     $cancelRecorded = @($dangerLogs) | Where-Object { $_.studentProceeded -eq $false }
@@ -172,7 +229,7 @@ try {
     Write-Output ('VISION_FRAME_STATUS=' + $visionFrame.status)
     Write-Output ('VISION_FRAME_ENGINE=' + $visionFrame.engine)
 
-    $report = Get-Json "$base/api/teacher/student/smoke/report"
+    $report = Get-Json "$base/api/v1/teacher/student/smoke/report"
     Write-Output ('STUDENT_REPORT=' + ($report | ConvertTo-Json -Compress -Depth 6))
 
     if ($danger.status -ne 'DANGER') { throw 'Danger check did not return DANGER' }
@@ -196,6 +253,12 @@ try {
     $interceptionEvents = @($realtime.integration.timeline | Where-Object { $_.operationType -eq 'DANGER_INTERCEPT' })
     if ($interceptionEvents.Count -ne 1) { throw "Integration timeline contains $($interceptionEvents.Count) AI interception events; expected exactly one" }
     Write-Output 'SMOKE_TEST_PASSED'
+}
+catch {
+    $detail = $_.Exception.Message
+    Write-Error ("SMOKE_TEST_FAILED stage={0}: {1}`nLogs: {2}; {3}`nReproduce: {4}" -f
+        $stage, $detail, $outLog, $errLog, $reproCommand)
+    throw
 }
 finally {
     if ($null -ne $proc -and -not $proc.HasExited) {

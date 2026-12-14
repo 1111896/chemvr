@@ -16,6 +16,8 @@ namespace ChemistryLab.VFX
         [Tooltip("教师端图表类型，例如 temperature / gas_flow / precipitate")]
         public string chartProfile;
         public ParticleSystem vfxPrefab;
+        [Tooltip("Keep this true only for a curated accent. Main reaction cues are generated at the vessel liquid surface.")]
+        public bool usePrefabAccent;
         [Tooltip("播放时长（秒），持续型填 -1")]
         public float duration = 3f;
         public Color primaryColor = Color.white;

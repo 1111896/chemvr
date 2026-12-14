@@ -1,5 +1,7 @@
-using UnityEngine;
 using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.XR;
 
 namespace ChemistryLab.VFX
 {
@@ -31,30 +33,42 @@ namespace ChemistryLab.VFX
             _mainCam = Camera.main;
             if (_mainCam != null)
             {
-                _originalCamPos = _mainCam.transform.position;
-                _originalCamRot = _mainCam.transform.rotation;
+                _originalCamPos = _mainCam.transform.localPosition;
+                _originalCamRot = _mainCam.transform.localRotation;
             }
         }
 
         /// <summary>触发屏幕震动</summary>
         public static void Shake(float duration = 0.3f, float magnitude = 0.05f)
         {
-            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled || IsXRDisplayActive()) return;
             if (_instance != null) _instance.StartCoroutine(_instance.DoShake(duration, magnitude));
         }
 
-        /// <summary>触发危险警告（屏幕边缘红色闪烁）</summary>
+        /// <summary>触发危险警告（桌面模式下屏幕边缘红色闪烁）</summary>
         public static void DangerWarning(float duration = 1f)
         {
-            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled || IsXRDisplayActive()) return;
             if (_instance != null) _instance.StartCoroutine(_instance.DoDangerWarning(duration));
         }
 
-        /// <summary>触发实验完成庆祝（彩带+闪光）</summary>
+        /// <summary>触发实验完成庆祝（桌面模式下彩带与闪光）</summary>
         public static void Celebrate()
         {
-            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled) return;
+            if (!ChemistryLab.Core.ChemVRRuntimeFreeze.AutomaticVisualEnhancementsEnabled || IsXRDisplayActive()) return;
             if (_instance != null) _instance.StartCoroutine(_instance.DoCelebrate());
+        }
+
+        private static bool IsXRDisplayActive()
+        {
+            if (Application.platform == RuntimePlatform.Android) return true;
+            if (!XRSettings.isDeviceActive) return false;
+
+            var displays = new List<XRDisplaySubsystem>();
+            SubsystemManager.GetSubsystems(displays);
+            for (int i = 0; i < displays.Count; i++)
+                if (displays[i] != null && displays[i].running) return true;
+            return false;
         }
 
         /// <summary>触发反应爆发（粒子+闪光+震动）</summary>
@@ -93,6 +107,11 @@ namespace ChemistryLab.VFX
         private IEnumerator DoDangerWarning(float duration)
         {
             // 创建屏幕边缘红色警告（用一个全屏Quad）
+            if (_mainCam == null) yield break;
+
+            var shader = FindShader(true);
+            if (shader == null) yield break;
+
             var warningGo = new GameObject("DangerWarningOverlay");
             warningGo.transform.SetParent(_mainCam.transform, false);
             warningGo.transform.localPosition = new Vector3(0, 0, 0.1f);
@@ -101,7 +120,7 @@ namespace ChemistryLab.VFX
             var meshFilter = warningGo.AddComponent<MeshFilter>();
             meshFilter.mesh = CreatePlaneMesh();
             var renderer = warningGo.AddComponent<MeshRenderer>();
-            var mat = new Material(Shader.Find("Unlit/Transparent"));
+            var mat = new Material(shader);
             mat.color = new Color(1f, 0f, 0f, 0f);
             renderer.material = mat;
 
@@ -119,6 +138,12 @@ namespace ChemistryLab.VFX
 
         private IEnumerator DoCelebrate()
         {
+            if (_mainCam == null) yield break;
+
+            var overlayShader = FindShader(true);
+            var solidShader = FindShader(false);
+            if (overlayShader == null || solidShader == null) yield break;
+
             // 闪光
             var flashGo = new GameObject("CelebrateFlash");
             flashGo.transform.SetParent(_mainCam.transform, false);
@@ -128,7 +153,7 @@ namespace ChemistryLab.VFX
             var meshFilter = flashGo.AddComponent<MeshFilter>();
             meshFilter.mesh = CreatePlaneMesh();
             var renderer = flashGo.AddComponent<MeshRenderer>();
-            var mat = new Material(Shader.Find("Unlit/Transparent"));
+            var mat = new Material(overlayShader);
             mat.color = new Color(1f, 1f, 0.8f, 0f);
             renderer.material = mat;
 
@@ -148,7 +173,7 @@ namespace ChemistryLab.VFX
                 confetti.transform.position = _mainCam.transform.position + _mainCam.transform.forward * 2f +
                     new Vector3(Random.Range(-1f, 1f), Random.Range(0f, 1f), Random.Range(-0.5f, 0.5f));
                 confetti.transform.localScale = Vector3.one * Random.Range(0.02f, 0.05f);
-                var confettiMat = new Material(Shader.Find("Standard"));
+                var confettiMat = new Material(solidShader);
                 confettiMat.color = new Color(Random.value, Random.value, Random.value, 1f);
                 confetti.GetComponent<Renderer>().material = confettiMat;
                 Destroy(confetti.GetComponent<Collider>());
@@ -186,15 +211,25 @@ namespace ChemistryLab.VFX
             light.intensity = 0f;
 
             // 粒子爆发（小球模拟）
+            var particleShader = FindShader(false);
+            if (particleShader == null)
+            {
+                Destroy(lightGo);
+                yield break;
+            }
+
             for (int i = 0; i < 15; i++)
             {
                 var particle = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 particle.transform.position = position;
                 particle.transform.localScale = Vector3.one * Random.Range(0.01f, 0.03f) * intensity;
-                var pMat = new Material(Shader.Find("Standard"));
+                var pMat = new Material(particleShader);
                 pMat.color = color;
-                pMat.SetColor("_EmissionColor", color * 2f);
-                pMat.EnableKeyword("_EMISSION");
+                if (pMat.HasProperty("_EmissionColor"))
+                {
+                    pMat.SetColor("_EmissionColor", color * 2f);
+                    pMat.EnableKeyword("_EMISSION");
+                }
                 particle.GetComponent<Renderer>().material = pMat;
                 Destroy(particle.GetComponent<Collider>());
 
@@ -216,6 +251,25 @@ namespace ChemistryLab.VFX
 
             Destroy(lightGo);
             Shake(0.15f * intensity, 0.03f * intensity);
+        }
+
+        private static Shader FindShader(bool transparent)
+        {
+            if (transparent)
+            {
+                return Shader.Find("Unlit/Transparent") ??
+                       Shader.Find("Legacy Shaders/Transparent/Diffuse") ??
+                       Shader.Find("Legacy Shaders/Particles/Alpha Blended") ??
+                       Shader.Find("Particles/Standard Unlit") ??
+                       Shader.Find("Sprites/Default") ??
+                       Shader.Find("Unlit/Color") ??
+                       Shader.Find("Standard");
+            }
+
+            return Shader.Find("Standard") ??
+                   Shader.Find("Diffuse") ??
+                   Shader.Find("Unlit/Color") ??
+                   Shader.Find("Sprites/Default");
         }
 
         private IEnumerator FadeAndDestroy(GameObject go, float lifetime)

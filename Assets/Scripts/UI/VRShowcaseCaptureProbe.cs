@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using TMPro;
 using UnityEngine;
@@ -21,6 +22,25 @@ namespace ChemistryLab.UI
         private readonly List<string> _captureEvidence = new List<string>();
         private string _captureDirectory;
         private DateTime _captureStartedUtc;
+        private int _frameCount;
+        private float _captureElapsed;
+        private string _currentPhase = "BOOT / WAITING";
+        private string _currentEvidenceFile = string.Empty;
+        private int _capturedEvidenceCount;
+
+        /// <summary>
+        /// Runtime evidence state exposed to the capture HUD. These values
+        /// describe the local desktop capture agent only; they are not
+        /// classroom outcome data.
+        /// </summary>
+        public static VRShowcaseCaptureProbe Instance { get; private set; }
+        public bool IsCapturing => _captureStartedUtc != default(DateTime);
+        public string CurrentPhase => _currentPhase;
+        public string CurrentEvidenceFile => _currentEvidenceFile;
+        public int CapturedEvidenceCount => _capturedEvidenceCount;
+        public int RuntimeErrorCount => _runtimeErrors.Count;
+        public float ElapsedSeconds => _captureElapsed;
+        public int FrameCount => _frameCount;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoInstall()
@@ -34,6 +54,7 @@ namespace ChemistryLab.UI
 
         private void Awake()
         {
+            Instance = this;
             Application.logMessageReceived += HandleLogMessage;
         }
 
@@ -44,13 +65,22 @@ namespace ChemistryLab.UI
             StartCoroutine(CaptureRoutine());
         }
 
+        private void Update()
+        {
+            if (_captureStartedUtc == default(DateTime)) return;
+            _frameCount++;
+            _captureElapsed += Time.unscaledDeltaTime;
+        }
+
         private void OnDestroy()
         {
             Application.logMessageReceived -= HandleLogMessage;
+            if (ReferenceEquals(Instance, this)) Instance = null;
         }
 
         private IEnumerator CaptureRoutine()
         {
+            _currentPhase = "BOOT / PREPARING";
             Directory.CreateDirectory(_captureDirectory);
             ClearPreviousEvidenceFiles();
 
@@ -66,6 +96,13 @@ namespace ChemistryLab.UI
             if (director == null)
             {
                 WriteManifest("FAILED: VRShowcaseDirector was not created.");
+                Application.Quit(1);
+                yield break;
+            }
+            if (!director.ValidateCapturePrerequisites(out string failureReason))
+            {
+                _runtimeErrors.Add("Preflight: " + failureReason);
+                WriteManifest("FAILED: " + failureReason);
                 Application.Quit(1);
                 yield break;
             }
@@ -95,6 +132,7 @@ namespace ChemistryLab.UI
             // manifest that can be attached to the recording acceptance log.
             yield return new WaitForSecondsRealtime(1.2f);
             bool passed = _runtimeErrors.Count == 0;
+            _currentPhase = passed ? "COMPLETE / MANIFEST WRITTEN" : "FAILED / SEE MANIFEST";
             WriteManifest(passed ? "COMPLETED" : "FAILED: runtime capture errors were recorded.");
             Application.Quit(passed ? 0 : 1);
         }
@@ -122,6 +160,8 @@ namespace ChemistryLab.UI
 
         private IEnumerator CaptureWhenPhaseShown(VRShowcaseDirector director, string expectedPhase, float settleSeconds, string fileName)
         {
+            _currentPhase = expectedPhase + " / WAITING";
+            _currentEvidenceFile = fileName;
             TMP_Text phaseText = null;
             float remaining = PhaseWaitSeconds;
             while (remaining > 0f)
@@ -138,6 +178,7 @@ namespace ChemistryLab.UI
             if (remaining <= 0f)
                 _runtimeErrors.Add("Capture phase was not observed: " + expectedPhase);
 
+            _currentPhase = expectedPhase + " / CAPTURING";
             yield return new WaitForSecondsRealtime(settleSeconds);
             yield return new WaitForEndOfFrame();
             string capturePath = Path.Combine(_captureDirectory, fileName);
@@ -177,7 +218,9 @@ namespace ChemistryLab.UI
                 _captureEvidence.Add(fileName + "|bytes=" + captureInfo.Length +
                     "|utc=" + captureInfo.LastWriteTimeUtc.ToString("O") +
                     "|screen=" + Screen.width + "x" + Screen.height);
+                _capturedEvidenceCount = _captureEvidence.Count;
             }
+            _currentPhase = expectedPhase + " / RECORDED";
             yield return new WaitForSecondsRealtime(0.2f);
         }
 
@@ -191,7 +234,14 @@ namespace ChemistryLab.UI
         private void HandleLogMessage(string condition, string stackTrace, LogType type)
         {
             if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
-            _runtimeErrors.Add(type + ": " + condition);
+            string detail = type + ": " + condition;
+            if (_runtimeErrors.Count == 0 && !string.IsNullOrWhiteSpace(stackTrace))
+            {
+                string compactStack = stackTrace.Replace('\r', ' ').Replace('\n', ' ');
+                if (compactStack.Length > 900) compactStack = compactStack.Substring(0, 900);
+                detail += " | " + compactStack;
+            }
+            _runtimeErrors.Add(detail);
         }
 
         private void WriteManifest(string result)
@@ -205,6 +255,9 @@ namespace ChemistryLab.UI
                 "StartedUTC=" + _captureStartedUtc.ToString("O") + "\n" +
                 "UTC=" + DateTime.UtcNow.ToString("O") + "\n" +
                 "Screen=" + Screen.width + "x" + Screen.height + "\n" +
+                "AverageFPS=" + (_captureElapsed > 0.01f
+                    ? (_frameCount / _captureElapsed).ToString("0.0", CultureInfo.InvariantCulture)
+                    : "0") + "\n" +
                 "Screenshots=" + captureFiles.Length + "\n" +
                 "RuntimeErrors=" + _runtimeErrors.Count + "\n";
             content += "EvidenceRecords=" + _captureEvidence.Count + "\n";
