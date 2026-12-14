@@ -41,3 +41,19 @@ spawn_report.txt
 vr_scene_probe.txt
 outputs/*/ppt_build_*/
 outputs/*/*.inspect.ndjson
+
+# Public portfolio safety defaults
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+Builds/
+outputs/
+*.apk
+*.aab
+*.log
+*.pyc
+__pycache__/
+backend/.env.local
